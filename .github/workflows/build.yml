@@ -1,0 +1,31 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['26.2', '26.3']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: gradle/actions/wrapper-validation@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - run: chmod +x ./gradlew
+      - name: build for Minecraft ${{ matrix.mc }}
+        run: ./gradlew build -Pmc=${{ matrix.mc }} --stacktrace
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mining-commission-tracker-mc${{ matrix.mc }}
+          path: build/libs/*.jar
+          if-no-files-found: error
