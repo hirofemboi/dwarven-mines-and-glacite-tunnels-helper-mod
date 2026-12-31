@@ -104,14 +104,19 @@ final class Navigator {
 		return null;
 	}
 
-	String hudLine(LocalPlayer player) {
+	String label() {
+		return destination.label();
+	}
+
+	/** An arrow relative to where the player is looking, and the walking distance left. */
+	String direction(LocalPlayer player) {
 		List<Point> ahead = Routes.trail(route, 6, 6);
 		Point aim = ahead.isEmpty() ? route.points().getLast() : ahead.getFirst();
 		double dx = aim.x() - player.getX();
 		double dz = aim.z() - player.getZ();
 		double bearing = Math.toDegrees(Math.atan2(-dx, dz)) - player.getYRot();
 		int index = Math.floorMod(Math.round((float) (bearing / 45)), 8);
-		return ARROWS[index] + " " + destination.label() + " " + Math.round(route.length()) + "m";
+		return ARROWS[index] + " " + Math.round(route.length()) + "m";
 	}
 
 	private static Point position(LocalPlayer player) {

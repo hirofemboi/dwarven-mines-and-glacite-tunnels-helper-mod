@@ -32,48 +32,38 @@ public final class Advisor {
 		return reward / remaining;
 	}
 
+	/** Every tip that applies right now, most urgent first. Kept short so they all fit on the panel. */
 	public static List<String> tips(Tracker t, long now) {
 		List<String> tips = new ArrayList<>();
 		int tier = t.data.hotmTier;
+		boolean glacite = t.inTunnels || t.island.contains("Mineshaft");
 
-		if (!t.commissionWidgetSeen && t.inMines()) {
-			tips.add("Turn on the Commissions widget with /widget so I can see your progress.");
-		}
-		if (!t.powderWidgetSeen && t.inMines()) {
-			tips.add("Turn on the Powders widget with /widget to track powder.");
-		}
-		if (tier == 0) tips.add("Set your HotM tier for correct XP: /comms hotm 7");
+		if (!t.commissionWidgetSeen && t.inMines()) tips.add("Turn on the Commissions widget: /widget");
+		if (!t.powderWidgetSeen && t.inMines()) tips.add("Turn on the Powders widget: /widget");
+		if (tier == 0) tips.add("Set your tier for correct XP: /comms hotm 7");
 
 		long done = t.active.values().stream().filter(p -> p >= 1).count();
-		if (done > 0) tips.add("Claim " + done + " finished commission" + (done > 1 ? "s" : "") + " now to free the slot.");
-
+		if (done > 0) tips.add("Claim " + done + " finished commission" + (done > 1 ? "s" : "") + " to free the slot");
+		if (t.doublePowder) tips.add("2x Powder is on: mine all you can");
 		String best = best(t);
-		if (best != null) tips.add("Best next: " + best + " (" + Math.round(t.active.get(best) * 100) + "%)");
-
-		int bonus = t.dailyBonusLeft(now);
-		if (bonus > 0) {
-			tips.add(tier >= 10
-					? bonus + " daily bonus commissions left: extra powder each."
-					: bonus + " daily bonus commissions left: +900 XP each. Do quick ones first.");
+		if (best != null) tips.add("Best next: " + best);
+		if (t.dailyBonusLeft(now) > 0) {
+			tips.add(tier >= 10 ? "Daily bonus left: extra powder each" : "Daily bonus left: +900 XP each, do quick ones");
 		}
-		if (t.doublePowder) tips.add("2x Powder is on: mine as much as you can right now.");
 
 		if (tier > 0 && tier < 7) {
-			tips.add("Glacite Tunnels open at HotM 7: 750 XP per commission instead of 400.");
-		} else if (tier >= 7 && tier < 10) {
-			tips.add("Tunnels give 750 XP + 1,500 Glacite Powder each; Dwarven gives 400 XP + 500 Mithril.");
+			tips.add("HotM 7 unlocks the Tunnels: 750 XP each");
 		} else if (tier >= 10) {
-			tips.add("HotM 10: no XP, but double powder. Tunnels 3,000 Glacite, Dwarven 1,000 Mithril.");
+			tips.add("HotM 10: Tunnels pay 3,000 Glacite, Dwarven 1,000 Mithril");
+		} else if (tier >= 7 && !glacite) {
+			tips.add("Tunnels pay more: 750 XP + 1,500 Glacite each");
 		}
-		if (tier >= 7) {
-			boolean looter = t.active.entrySet().stream()
-					.anyMatch(e -> e.getKey().equalsIgnoreCase("Corpse Looter") && e.getValue() < 1);
-			if (looter || t.island.contains("Mineshaft")) {
-				tips.add("Lapis corpses need no key (100 XP). Umber/Tungsten: 1,000 XP and 5-10k powder with a key.");
-				if (tier < 10) tips.add("Leave the mineshaft by its exit portal or an Ascension Rope for 500 XP.");
-			}
+		if (glacite) {
+			tips.add(tier >= 10 ? "Umber/Tungsten corpses: 5-10k powder with a key"
+					: "Umber/Tungsten corpses: 1,000 XP + 5-10k powder with a key");
+			if (tier < 10) tips.add("Leave shafts by portal or Ascension Rope: +500 XP");
 		}
-		if (tier >= 5) tips.add("Core of the Mountain level 3 adds a commission slot.");
+		if (tier >= 5 && !t.active.isEmpty() && t.active.size() < 4) tips.add("Core of the Mountain 3 adds a commission slot");
 		return tips;
 	}
 }

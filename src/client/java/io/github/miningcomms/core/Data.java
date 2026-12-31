@@ -10,6 +10,9 @@ public class Data {
 	public boolean highlightCompleted = true;
 	public int hudX = 4;
 	public int hudY = 60;
+	public int hudScale = 100;
+	/** How long the tracker stays on after the player stops holding a mining tool. */
+	public int offDelaySeconds = 60;
 	/** Heart of the Mountain tier, 1-10. 0 = not set. */
 	public int hotmTier = 0;
 	/** Overrides for base XP per commission. -1 = use the built-in number. */

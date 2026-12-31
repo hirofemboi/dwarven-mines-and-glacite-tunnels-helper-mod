@@ -79,8 +79,11 @@ public class MiningCommsClient implements ClientModInitializer {
 	}
 
 	private void onTick(Minecraft client) {
-		tracker.tick(System.currentTimeMillis());
+		boolean holdingTool = client.player != null && Tracker.isMiningTool(textOf(client.player.getMainHandItem()));
+		tracker.tick(System.currentTimeMillis(), holdingTool);
 		if (client.player == null) return;
+		// The Tunnels share a server with the Dwarven Mines and start south of the base camp.
+		tracker.inTunnels = tracker.island.equals("Dwarven Mines") && client.player.getZ() > 190 && client.player.getY() > 112;
 		if (++ticks % 20 == 0) readTabList(client);
 		String message = navigator.tick(client);
 		if (message != null) client.player.sendSystemMessage(message(message));

@@ -47,6 +47,14 @@ final class Commands {
 			data.dailyCount = n;
 			return "Commissions done today set to " + n;
 		}));
+		root.then(number("scale", 50, 200, n -> {
+			data.hudScale = n;
+			return "Panel size set to " + n + "%";
+		}));
+		root.then(number("delay", 0, 3600, n -> {
+			data.offDelaySeconds = n;
+			return "Tracker turns off " + n + " seconds after you stop mining";
+		}));
 		root.then(literal("setxp")
 				.then(number("dwarven", -1, 100_000, n -> {
 					data.dwarvenXp = n;

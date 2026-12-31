@@ -29,6 +29,8 @@ In game, use `/widget` to turn on the **Commissions** and **Powders** widgets in
 | `/comms stop` | Clear the trail |
 | `/comms hud`, `/comms hidetips` | Turn the panel or tips on and off |
 | `/comms highlight` | Turn the green overlay on completed commissions on and off |
+| `/comms scale <50-200>` | Change the panel size, in percent |
+| `/comms delay <seconds>` | How long the tracker stays on after you put your mining tool away (default 60) |
 | `/comms pos <x> <y>` | Move the panel |
 | `/comms pause`, `/comms reset` | Pause or restart the session |
 | `/comms setxp dwarven\|tunnels <n>` | Correct the XP per commission (-1 for automatic) |
@@ -37,7 +39,8 @@ In game, use `/widget` to turn on the **Commissions** and **Powders** widgets in
 
 - **Commission XP is an estimate.** It uses the base reward for your tier plus the bonus for the first four commissions each day. Corpse XP is read from the loot message.
 - **Powder** is the change in the tab list totals, so it includes powder from mining.
-- **Per-hour rates** only count time in the Dwarven Mines, Glacite Tunnels and Mineshafts.
+- **The tracker turns on** when you hold a pickaxe, drill or gauntlet in the Dwarven Mines, Glacite Tunnels or a Mineshaft. It turns off a minute after you stop. Commission progress keeps it on too.
+- **Per-hour rates** only count time while the tracker is on.
 
 ## Hypixel's rules
 

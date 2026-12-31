@@ -23,12 +23,15 @@ public class Tracker {
 	private static final Pattern AREA = Pattern.compile("Area: (.+)");
 	private static final Pattern PROGRESS = Pattern.compile("(.+): (DONE|[\\d.]+%)");
 	private static final Pattern POWDER = Pattern.compile("(?:᠅ ?)?(Mithril|Gemstone|Glacite)(?: Powder)?: ([\\d,]+)");
+	private static final Pattern MINING_TOOL = Pattern.compile("\\b(?:COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL) (?:DUNGEON )?(?:PICKAXE|DRILL|GAUNTLET)\\b(?! [A-Z]{2})");
 	/** Bigger jumps than this between two readings mean a profile change, not mining. */
 	private static final long MAX_POWDER_JUMP = 1_000_000;
 
 	public final Data data;
 
 	public String island = "";
+	/** True in the Glacite Tunnels part of the Dwarven Mines server. */
+	public boolean inTunnels;
 	/** Commission name to progress, 0.0 to 1.0. */
 	public final Map<String, Double> active = new LinkedHashMap<>();
 	public boolean powderWidgetSeen;
@@ -46,6 +49,7 @@ public class Tracker {
 	private final Map<String, Long> startedAt = new HashMap<>();
 	private long activeMillis;
 	private long lastTick = -1;
+	private long lastMining = -1;
 	private boolean inCorpseLoot;
 	private long corpseLootStarted;
 
@@ -66,6 +70,7 @@ public class Tracker {
 	/** Call when leaving a server or world, so stale readings are not compared with new ones. */
 	public void onWorldChange() {
 		island = "";
+		inTunnels = false;
 		lastPowder.clear();
 		powderWidgetSeen = false;
 		commissionWidgetSeen = false;
@@ -77,10 +82,22 @@ public class Tracker {
 		return island.equals("Dwarven Mines") || island.equals("Mineshaft") || island.equals("Glacite Mineshafts");
 	}
 
-	/** Advances the session clock. Only time spent in the mines counts. */
-	public void tick(long now) {
-		if (lastTick >= 0 && inMines() && !paused) activeMillis += Math.clamp(now - lastTick, 0, 5000);
+	/** Whether an item's description says it is a pickaxe, drill or gauntlet. */
+	public static boolean isMiningTool(List<String> lore) {
+		return lore.stream().anyMatch(line -> MINING_TOOL.matcher(strip(line)).find());
+	}
+
+	/** On while mining, and for a while after so walking between commissions still counts. */
+	public boolean isOn() {
+		return inMines() && lastMining >= 0 && lastTick - lastMining <= data.offDelaySeconds * 1000L;
+	}
+
+	/** Advances the session clock. Only time while the tracker is on counts. */
+	public void tick(long now, boolean holdingTool) {
+		if (holdingTool && inMines()) lastMining = now;
+		long elapsed = lastTick < 0 ? 0 : Math.clamp(now - lastTick, 0, 5000);
 		lastTick = now;
+		if (isOn() && !paused) activeMillis += elapsed;
 	}
 
 	public long activeMillis() {
@@ -132,6 +149,8 @@ public class Tracker {
 		newActive.forEach((name, progress) -> {
 			// Only time commissions we saw from (nearly) the start.
 			Double before = active.get(name);
+			// Progress without a pickaxe in hand, such as killing goblins, also counts as working.
+			if (before != null && progress > before && inMines()) lastMining = lastTick;
 			if (progress > 0 && progress < 1 && before != null && before == 0) startedAt.putIfAbsent(name, activeMillis);
 		});
 		active.clear();
