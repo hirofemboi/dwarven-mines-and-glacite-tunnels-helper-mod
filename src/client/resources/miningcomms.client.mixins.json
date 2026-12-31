@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "io.github.miningcomms.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["ContainerScreenAccessor", "TabOverlayAccessor"],
+	"injectors": { "defaultRequire": 1 }
+}

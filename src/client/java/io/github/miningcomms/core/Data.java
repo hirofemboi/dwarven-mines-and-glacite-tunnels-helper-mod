@@ -1,0 +1,37 @@
+package io.github.miningcomms.core;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** Everything that is saved to config/miningcomms.json. */
+public class Data {
+	public boolean hudEnabled = true;
+	public boolean showTips = true;
+	public boolean highlightCompleted = true;
+	public int hudX = 4;
+	public int hudY = 60;
+	/** Heart of the Mountain tier, 1-10. 0 = not set. */
+	public int hotmTier = 0;
+	/** Overrides for base XP per commission. -1 = use the built-in number. */
+	public int dwarvenXp = -1;
+	public int tunnelXp = -1;
+	/** HotM XP left until the player's goal. 0 = no goal. */
+	public long goalXp = 0;
+
+	public String dailyDate = "";
+	public int dailyCount = 0;
+
+	public long lifetimeCommissions = 0;
+	public long lifetimeXp = 0;
+	/** How long each commission takes this player, from first progress to done. */
+	public Map<String, Timing> timings = new HashMap<>();
+
+	public static class Timing {
+		public int count;
+		public long totalMillis;
+
+		public long average() {
+			return count == 0 ? 0 : totalMillis / count;
+		}
+	}
+}

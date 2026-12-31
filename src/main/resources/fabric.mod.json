@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "miningcomms",
+	"version": "${version}",
+	"name": "Mining Commission Tracker",
+	"description": "Tracks Dwarven Mines and Glacite Tunnels commissions, HotM XP, powder and corpses on Hypixel SkyBlock, and shows the way to each one.",
+	"authors": [],
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["io.github.miningcomms.MiningCommsClient"]
+	},
+	"mixins": [
+		{ "config": "miningcomms.client.mixins.json", "environment": "client" }
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~${mc}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
