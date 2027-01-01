@@ -38,6 +38,17 @@ In game, use `/widget` to turn on the **Commissions** and **Powders** widgets in
 | `/comms pause`, `/comms reset` | Pause or restart the session |
 | `/comms setxp dwarven\|tunnels <n>` | Correct the XP per commission (-1 for automatic) |
 
+## Navigation anywhere
+
+| Command | What it does |
+|---|---|
+| `/nav <NPC name>` | Route to an NPC. Press Tab for names. If they are on another island, the route starts once you get there |
+| `/nav <ore, crop or mob>` | Route to the closest spot, such as `/nav onyx` or `/nav royal mines mithril`. Run it again for the next one |
+| `/nav <x> <y> <z>` | Route to coordinates on your current island. The height can be left out |
+| `/nav stop` | Clear the route |
+
+Outside the mines, a meter below the crosshair shows the direction, distance and percentage.
+
 ## How the numbers work
 
 - **Commission XP is an estimate.** It uses the base reward for your tier plus the bonus for the first four commissions each day. Corpse XP is read from the loot message.

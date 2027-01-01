@@ -53,7 +53,10 @@ public class MiningCommsClient implements ClientModInitializer {
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath("miningcomms", "panel"), hud::render);
 		ClientCommandRegistrationCallback.EVENT.register(
-				(dispatcher, context) -> Commands.register(dispatcher, tracker, navigator));
+				(dispatcher, context) -> {
+					Commands.register(dispatcher, tracker, navigator);
+					NavCommand.register(dispatcher, navigator);
+				});
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(new RouteRenderer(navigator, tracker.data)::render);
 		LevelRenderEvents.COLLECT_SUBMITS.register(waypoints::render);
@@ -82,7 +85,7 @@ public class MiningCommsClient implements ClientModInitializer {
 
 	private void onWorldChange() {
 		tracker.onWorldChange();
-		navigator.stop();
+		navigator.onWorldChange();
 		save();
 	}
 
@@ -95,7 +98,10 @@ public class MiningCommsClient implements ClientModInitializer {
 			client.gui.setScreen(new SettingsScreen(tracker, navigator, hud));
 		}
 		tracker.inTunnels = tracker.island.equals("Dwarven Mines") && Routes.isInTunnels(client.player.getY(), client.player.getZ());
-		if (++ticks % 20 == 0) readTabList(client);
+		if (++ticks % 20 == 0) {
+			readTabList(client);
+			navigator.setIsland(tracker.island);
+		}
 		String message = navigator.tick(client);
 		if (message != null) client.player.sendSystemMessage(message(message));
 		if (ticks % 5 == 0) waypoints.update(client.player);

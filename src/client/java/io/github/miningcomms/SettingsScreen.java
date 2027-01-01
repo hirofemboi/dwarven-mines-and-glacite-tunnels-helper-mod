@@ -83,6 +83,9 @@ final class SettingsScreen extends Screen {
 				step -> data.lineHeight = Math.clamp(data.lineHeight + step * 10, 10, 200));
 		stepper("Route line width", () -> String.valueOf(data.lineWidth),
 				step -> data.lineWidth = Math.clamp(data.lineWidth + Integer.signum(step), 1, 30));
+		toggle("Trip meter on screen", () -> data.showMeter, v -> data.showMeter = v);
+		stepper("Trip meter height", () -> data.meterHeight + "%",
+				step -> data.meterHeight = Math.clamp(data.meterHeight + step * 2, 5, 90));
 		heading("TRACKING");
 		toggle("Pause session", () -> tracker.paused, v -> tracker.paused = v);
 		stepper("Turn off after", () -> data.offDelaySeconds + "s",

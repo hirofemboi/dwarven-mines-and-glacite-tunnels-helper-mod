@@ -15,7 +15,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
-/** Floating names and distances for the places where the active commissions can be done. */
+/** Floating names and distances for the active commissions, and for wherever the route is going. */
 final class Waypoints {
 	private static final int DISTANCE_COLOR = 0xFFFFE066;
 	private static final int CLAIM_COLOR = 0xFFFFC857;
@@ -54,10 +54,7 @@ final class Waypoints {
 	}
 
 	void update(LocalPlayer player) {
-		// The map only covers the Dwarven Mines server, so there is nothing to show inside a mineshaft.
-		boolean on = tracker.data.showWaypoints && tracker.island.equals("Dwarven Mines")
-				&& (tracker.isOn() || navigator.isActive());
-		if (!on) {
+		if (!tracker.data.showWaypoints) {
 			spots = List.of();
 			return;
 		}
@@ -65,6 +62,12 @@ final class Waypoints {
 		List<Spot> out = new ArrayList<>();
 		// First, so a vein label in the same place does not hide where the route is going.
 		if (navigator.isActive()) out.add(new Spot(navigator.target(), name(navigator.label()), ROUTE_COLOR));
+
+		// Commissions are only in the Dwarven Mines, so there is nothing else to show inside a mineshaft or elsewhere.
+		if (!tracker.island.equals("Dwarven Mines") || !tracker.isOn() && !navigator.isActive()) {
+			spots = out;
+			return;
+		}
 
 		boolean claim = false;
 		for (Map.Entry<String, Double> entry : tracker.active.entrySet()) {
@@ -80,7 +83,7 @@ final class Waypoints {
 	}
 
 	private void add(List<Spot> out, Point here, Routes.Destination to, String label, int color, int max) {
-		for (Point p : navigator.routes().spots(here, to, max)) {
+		for (Point p : navigator.mines().spots(here, to, max)) {
 			if (out.stream().noneMatch(spot -> spot.at().distance(p) < 2)) out.add(new Spot(p, label, color));
 		}
 	}

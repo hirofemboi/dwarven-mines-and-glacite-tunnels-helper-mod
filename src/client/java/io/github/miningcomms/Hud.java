@@ -19,6 +19,8 @@ final class Hud {
 	private static final int INNER = WIDTH - PADDING * 2;
 	private static final int ROW = 11;
 	private static final int MARGIN = 4;
+	private static final int METER_WIDTH = 130;
+	private static final int METER_BACKGROUND = 0xA0101620;
 
 	private static final int BACKGROUND_TOP = 0xE0141A26;
 	private static final int BACKGROUND_BOTTOM = 0xE00B0F17;
@@ -58,10 +60,34 @@ final class Hud {
 		Minecraft client = Minecraft.getInstance();
 		// The menu draws the panel itself so it can be dragged.
 		if (client.gui.screen() instanceof SettingsScreen) return;
-		if (client.player == null || !tracker.data.hudEnabled) return;
+		if (client.player == null) return;
+		boolean panelHasRoute = tracker.data.hudEnabled && tracker.inMines();
+		if (navigator.isActive() && tracker.data.showMeter && !panelHasRoute) meter(graphics, client);
+		if (!tracker.data.hudEnabled) return;
 		// Stay visible for a whole trip, even one longer than the turn-off delay.
 		if (!tracker.isOn() && !(navigator.isActive() && tracker.inMines())) return;
 		draw(graphics, client);
+	}
+
+	/** Trip progress just below the crosshair: where to, which way, how far, and how much is done. */
+	private void meter(GuiGraphicsExtractor g, Minecraft client) {
+		Font font = client.font;
+		double progress = navigator.progress();
+		String label = fit(font, navigator.label(), 140);
+		String direction = navigator.direction(client.player);
+		String percent = (int) (progress * 100) + "%";
+		int textWidth = font.width(label) + 8 + font.width(direction);
+		int width = Math.max(METER_WIDTH, textWidth);
+		int left = (g.guiWidth() - width) / 2;
+		int top = Math.min(g.guiHeight() * tracker.data.meterHeight / 100, g.guiHeight() - 40);
+
+		g.fill(left - 6, top - 5, left + width + 6, top + 31, METER_BACKGROUND);
+		g.fill(left - 6, top - 5, left + width + 6, top - 4, GREEN);
+		g.text(font, label, left, top, GREEN);
+		right(g, font, direction, left + width, top, TEXT);
+		g.fill(left, top + 12, left + width, top + 16, TRACK);
+		g.fill(left, top + 12, left + (int) Math.round(width * progress), top + 16, GREEN);
+		g.text(font, percent, left + (width - font.width(percent)) / 2, top + 20, TEXT);
 	}
 
 	void draw(GuiGraphicsExtractor graphics, Minecraft client) {

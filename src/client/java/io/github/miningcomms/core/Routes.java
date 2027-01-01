@@ -24,8 +24,8 @@ public class Routes {
 	/** Short field names match routes.json: position, kind, area, neighbours as [id, length]. */
 	public static class Node {
 		double[] p;
-		String k;
-		String a;
+		String k = "";
+		String a = "";
 		double[][] n;
 
 		Point point() {
@@ -45,6 +45,15 @@ public class Routes {
 	private static final Pattern MATERIAL = Pattern.compile("(Aquamarine|Citrine|Onyx|Peridot|Umber|Tungsten)(?: Gemstone)? Collector", Pattern.CASE_INSENSITIVE);
 
 	private final Node[] nodes;
+
+	private Routes(Node[] nodes) {
+		this.nodes = nodes;
+	}
+
+	/** A map with nothing on it, where every route is a straight line. */
+	public static Routes empty() {
+		return new Routes(new Node[0]);
+	}
 
 	public Routes(Reader json) {
 		nodes = new Gson().fromJson(json, Node[].class);
@@ -111,6 +120,56 @@ public class Routes {
 		return search(from, i -> i == target, visible);
 	}
 
+	/** Route to an exact spot: along the map to the closest point that can be reached, then straight there. */
+	public Route findPoint(Point from, Point goal, Predicate<Point> visible) {
+		Route direct = new Route(-1, List.of(from, goal), from.distance(goal));
+		if (nodes.length == 0 || direct.length < 16 && visible.test(goal)) return direct;
+		Spread spread = spread(from, i -> false, visible);
+		double nearest = Double.MAX_VALUE;
+		for (int i = 0; i < nodes.length; i++) {
+			if (spread.cost[i] < Double.MAX_VALUE) nearest = Math.min(nearest, gap(nodes[i].point(), goal));
+		}
+		// Nothing on the map is closer than the player already is.
+		if (nearest >= gap(from, goal)) return direct;
+		int best = -1;
+		double bestCost = Double.MAX_VALUE;
+		for (int i = 0; i < nodes.length; i++) {
+			double left = gap(nodes[i].point(), goal);
+			// Only points right by the goal: a long straight line at the end could go through walls.
+			if (spread.cost[i] == Double.MAX_VALUE || left > nearest + 5) continue;
+			double cost = spread.cost[i] + left * 2;
+			if (cost < bestCost) {
+				bestCost = cost;
+				best = i;
+			}
+		}
+		Route route = build(from, best, spread.previous);
+		List<Point> points = new ArrayList<>(route.points);
+		double last = points.getLast().distance(goal);
+		if (last > 0.1) points.add(goal);
+		return new Route(-1, points, route.length + last);
+	}
+
+	/** The usual height of the ground around a column, for coordinates given without one. */
+	public double heightNear(double x, double z, double fallback) {
+		double best = 30;
+		double height = fallback;
+		for (Node node : nodes) {
+			// Where there are several floors, prefer the one the player is on.
+			double d = Math.hypot(node.p[0] - x, node.p[2] - z) + Math.abs(node.p[1] - fallback) * 0.2;
+			if (d < best) {
+				best = d;
+				height = node.p[1];
+			}
+		}
+		return height;
+	}
+
+	/** Distance where height counts for more, because a height difference usually means another floor. */
+	private static double gap(Point a, Point b) {
+		return a.distance(b) + Math.abs(a.y - b.y) * 2;
+	}
+
 	/** How far the player is from a route, and what is left of it from there. */
 	public record Progress(double offBy, Point closest, int index, Route rest) {
 	}
@@ -153,13 +212,19 @@ public class Routes {
 	private static final double HIDDEN_PENALTY = 25;
 
 	private Route search(Point from, Predicate<Integer> isTarget, Predicate<Point> visible) {
+		Spread spread = spread(from, isTarget, visible);
+		return spread.hit < 0 ? null : build(from, spread.hit, spread.previous);
+	}
+
+	/** Walking cost to every point, the point before each, and the first target reached or -1. */
+	private record Spread(double[] cost, int[] previous, int hit) {
+	}
+
+	private Spread spread(Point from, Predicate<Integer> isTarget, Predicate<Point> visible) {
 		double nearest = Double.MAX_VALUE;
 		double[] gap = new double[nodes.length];
 		for (int i = 0; i < nodes.length; i++) {
-			Point p = nodes[i].point();
-			// Height differences usually mean another floor, so they count for more.
-			double dy = Math.abs(p.y - from.y);
-			gap[i] = p.distance(from) + dy * 2;
+			gap[i] = gap(nodes[i].point(), from);
 		}
 		// After a teleport the closest point is often through a wall or on another floor.
 		List<Integer> close = new ArrayList<>();
@@ -189,7 +254,7 @@ public class Routes {
 		while (!queue.isEmpty()) {
 			Entry e = queue.poll();
 			if (!settled.add(e.node)) continue;
-			if (isTarget.test(e.node)) return build(from, e.node, previous);
+			if (isTarget.test(e.node)) return new Spread(cost, previous, e.node);
 			for (double[] edge : nodes[e.node].n) {
 				int next = (int) edge[0];
 				double c = e.cost + edge[1];
@@ -200,7 +265,7 @@ public class Routes {
 				}
 			}
 		}
-		return null;
+		return new Spread(cost, previous, -1);
 	}
 
 	private Route build(Point from, int target, int[] previous) {

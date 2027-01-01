@@ -18,6 +18,10 @@ public class Data {
 	public int lineHeight = 50;
 	/** Width of the route line up close, in hundredths of a block. */
 	public int lineWidth = 4;
+	/** The trip progress in the middle of the screen, used wherever the panel is not showing it. */
+	public boolean showMeter = true;
+	/** How far down the screen it sits, in percent. */
+	public int meterHeight = 58;
 	/** How long the tracker stays on after the player stops holding a mining tool. */
 	public int offDelaySeconds = 60;
 	/** Heart of the Mountain tier, 1-10. 0 = not set. */
