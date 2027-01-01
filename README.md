@@ -5,7 +5,7 @@ A client-side Fabric mod for Hypixel SkyBlock's Dwarven Mines and Glacite Tunnel
 - Commissions done, commissions per hour, HotM XP, XP per commission, powder gained and corpses looted
 - Tips on what to do next, based on your active commissions and how long each kind usually takes you
 - A green overlay on completed commissions in the Commissions menu
-- Right-click a commission in the Commissions menu for a trail to it. Right-click it again for the next closest spot
+- Right-click a commission in the Commissions menu for a solid line to it. Right-click it again for the next closest spot
 
 ## Building on GitHub
 
@@ -21,12 +21,13 @@ In game, use `/widget` to turn on the **Commissions** and **Powders** widgets in
 
 | Command | What it does |
 |---|---|
+| `/comms menu` | Open the settings menu, where you can also drag the panel |
 | `/comms` | Session and lifetime summary |
 | `/comms hotm <1-10>` | Set your Heart of the Mountain tier |
 | `/comms goal <xp>` | Count down HotM XP to a goal, with a time estimate |
 | `/comms daily <n>` | Set how many commissions you already did today |
 | `/comms tips` | Show every tip at once |
-| `/comms stop` | Clear the trail |
+| `/comms stop` | Clear the route |
 | `/comms hud`, `/comms hidetips` | Turn the panel or tips on and off |
 | `/comms highlight` | Turn the green overlay on completed commissions on and off |
 | `/comms scale <50-200>` | Change the panel size, in percent |

@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.ChatFormatting;
@@ -35,20 +36,24 @@ public class MiningCommsClient implements ClientModInitializer {
 	private static final int COMPLETED_COLOR = 0x8055FF55;
 	private static Tracker tracker;
 
+	private static boolean menuRequested;
+
 	private Navigator navigator;
+	private Hud hud;
 	private int ticks;
 
 	@Override
 	public void onInitializeClient() {
 		tracker = new Tracker(Config.load());
 		navigator = new Navigator();
-		Hud hud = new Hud(tracker, navigator);
+		hud = new Hud(tracker, navigator);
 
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath("miningcomms", "panel"), hud::render);
 		ClientCommandRegistrationCallback.EVENT.register(
 				(dispatcher, context) -> Commands.register(dispatcher, tracker, navigator));
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
+		LevelRenderEvents.COLLECT_SUBMITS.register(new RouteRenderer(navigator)::render);
 
 		// Listen to both, so commissions still count if another mod hides the message.
 		ClientReceiveMessageEvents.GAME.register(this::onMessage);
@@ -82,6 +87,10 @@ public class MiningCommsClient implements ClientModInitializer {
 		boolean holdingTool = client.player != null && Tracker.isMiningTool(textOf(client.player.getMainHandItem()));
 		tracker.tick(System.currentTimeMillis(), holdingTool);
 		if (client.player == null) return;
+		if (menuRequested) {
+			menuRequested = false;
+			client.gui.setScreen(new SettingsScreen(tracker, navigator, hud));
+		}
 		// The Tunnels share a server with the Dwarven Mines and start south of the base camp.
 		tracker.inTunnels = tracker.island.equals("Dwarven Mines") && client.player.getZ() > 190 && client.player.getY() > 112;
 		if (++ticks % 20 == 0) readTabList(client);
@@ -163,6 +172,11 @@ public class MiningCommsClient implements ClientModInitializer {
 				return;
 			}
 		}
+	}
+
+	/** Opens on the next tick, because the chat box closes the current screen after a command. */
+	static void openMenu() {
+		menuRequested = true;
 	}
 
 	static void save() {

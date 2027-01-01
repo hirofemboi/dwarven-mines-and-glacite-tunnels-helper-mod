@@ -29,7 +29,8 @@ public class Routes {
 		double[][] n;
 
 		Point point() {
-			return new Point(p[0], p[1], p[2]);
+			// The map stores block corners; routes should run through the middle.
+			return new Point(p[0] + 0.5, p[1], p[2] + 0.5);
 		}
 	}
 
@@ -80,15 +81,56 @@ public class Routes {
 	}
 
 	/** Route to the closest matching place by walking distance, ignoring places already skipped. */
-	public Route find(Point from, Destination to, Set<Integer> skip) {
-		return search(from, i -> !skip.contains(i) && to.matches().test(nodes[i]));
+	public Route find(Point from, Destination to, Set<Integer> skip, Predicate<Point> visible) {
+		return search(from, i -> !skip.contains(i) && to.matches().test(nodes[i]), visible);
 	}
 
-	public Route findTo(Point from, int target) {
-		return search(from, i -> i == target);
+	public Route findTo(Point from, int target, Predicate<Point> visible) {
+		return search(from, i -> i == target, visible);
 	}
 
-	private Route search(Point from, Predicate<Integer> isTarget) {
+	/** How far the player is from a route, and what is left of it from there. */
+	public record Progress(double offBy, Point closest, Route rest) {
+	}
+
+	public static Progress follow(Route route, Point here) {
+		List<Point> points = route.points;
+		double best = Double.MAX_VALUE;
+		int segment = 1;
+		Point closest = points.getFirst();
+		for (int i = 1; i < points.size(); i++) {
+			Point a = points.get(i - 1);
+			Point b = points.get(i);
+			double dx = b.x - a.x;
+			double dy = b.y - a.y;
+			double dz = b.z - a.z;
+			double squared = dx * dx + dy * dy + dz * dz;
+			double f = squared == 0 ? 0 : ((here.x - a.x) * dx + (here.y - a.y) * dy + (here.z - a.z) * dz) / squared;
+			f = Math.clamp(f, 0.0, 1.0);
+			Point p = new Point(a.x + dx * f, a.y + dy * f, a.z + dz * f);
+			double d = p.distance(here);
+			// On a tie, such as standing on a corner, take the later part so the line never points back.
+			if (d <= best + 1e-6) {
+				best = d;
+				segment = i;
+				closest = p;
+			}
+		}
+		List<Point> rest = new ArrayList<>();
+		rest.add(closest);
+		rest.addAll(points.subList(segment, points.size()));
+		double length = here.distance(closest);
+		for (int i = 1; i < rest.size(); i++) length += rest.get(i - 1).distance(rest.get(i));
+		return new Progress(best, closest, new Route(route.target, rest, length));
+	}
+
+	/** Nodes further away than this are not worth a line-of-sight check. */
+	private static final double LOOK_DISTANCE = 30;
+	private static final int MAX_LOOKS = 60;
+	/** Extra blocks added to a node behind a wall, so one in the open is preferred. */
+	private static final double HIDDEN_PENALTY = 25;
+
+	private Route search(Point from, Predicate<Integer> isTarget, Predicate<Point> visible) {
 		double nearest = Double.MAX_VALUE;
 		double[] gap = new double[nodes.length];
 		for (int i = 0; i < nodes.length; i++) {
@@ -96,8 +138,17 @@ public class Routes {
 			// Height differences usually mean another floor, so they count for more.
 			double dy = Math.abs(p.y - from.y);
 			gap[i] = p.distance(from) + dy * 2;
-			nearest = Math.min(nearest, gap[i]);
 		}
+		// After a teleport the closest point is often through a wall or on another floor.
+		List<Integer> close = new ArrayList<>();
+		for (int i = 0; i < nodes.length; i++) {
+			if (gap[i] < LOOK_DISTANCE) close.add(i);
+		}
+		close.sort((a, b) -> Double.compare(gap[a], gap[b]));
+		for (int i = 0; i < close.size(); i++) {
+			if (i >= MAX_LOOKS || !visible.test(nodes[close.get(i)].point())) gap[close.get(i)] += HIDDEN_PENALTY;
+		}
+		for (double g : gap) nearest = Math.min(nearest, g);
 
 		double[] cost = new double[nodes.length];
 		int[] previous = new int[nodes.length];
@@ -107,7 +158,7 @@ public class Routes {
 		}
 		PriorityQueue<Entry> queue = new PriorityQueue<>((a, b) -> Double.compare(a.cost, b.cost));
 		for (int i = 0; i < nodes.length; i++) {
-			if (gap[i] > nearest + 4) continue;
+			if (gap[i] > nearest + 8) continue;
 			cost[i] = gap[i] * 2;
 			queue.add(new Entry(cost[i], i));
 		}

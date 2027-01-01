@@ -21,6 +21,10 @@ final class Commands {
 		Data data = tracker.data;
 		LiteralArgumentBuilder<FabricClientCommandSource> root = literal("comms");
 		root.executes(c -> reply(c, summary(tracker)));
+		root.then(literal("menu").executes(c -> {
+			MiningCommsClient.openMenu();
+			return 1;
+		}));
 		root.then(action("hud", c -> "HUD " + onOff(data.hudEnabled = !data.hudEnabled)));
 		root.then(action("hidetips", c -> "Tips " + onOff(data.showTips = !data.showTips)));
 		root.then(action("highlight", c -> "Completed commission highlight " + onOff(data.highlightCompleted = !data.highlightCompleted)));

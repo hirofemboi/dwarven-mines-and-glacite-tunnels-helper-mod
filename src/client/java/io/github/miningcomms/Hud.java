@@ -43,6 +43,12 @@ final class Hud {
 	private final Tracker tracker;
 	private final Navigator navigator;
 
+	// Where the panel was last drawn, in screen coordinates.
+	private float x;
+	private float y;
+	private float width = WIDTH;
+	private float height;
+
 	Hud(Tracker tracker, Navigator navigator) {
 		this.tracker = tracker;
 		this.navigator = navigator;
@@ -50,37 +56,75 @@ final class Hud {
 
 	void render(GuiGraphicsExtractor graphics, DeltaTracker delta) {
 		Minecraft client = Minecraft.getInstance();
+		// The menu draws the panel itself so it can be dragged.
+		if (client.gui.screen() instanceof SettingsScreen) return;
 		if (client.player == null || !tracker.data.hudEnabled || !tracker.isOn()) return;
+		draw(graphics, client);
+	}
 
+	void draw(GuiGraphicsExtractor graphics, Minecraft client) {
 		int accent = tracker.inTunnels || tracker.island.contains("Mineshaft") ? GLACITE : MITHRIL;
 		List<Row> rows = rows(client.font, client.player, accent);
-		int height = PADDING * 2 - 2;
-		for (Row row : rows) height += row.height;
+		int rowsHeight = PADDING * 2 - 2;
+		for (Row row : rows) rowsHeight += row.height;
 
 		// Shrink to fit rather than run off the bottom of a small window.
-		float scale = Math.min(tracker.data.hudScale / 100f, (graphics.guiHeight() - MARGIN * 2f) / height);
-		float maxX = Math.max(0, graphics.guiWidth() - WIDTH * scale - MARGIN);
-		float maxY = Math.max(0, graphics.guiHeight() - height * scale - MARGIN);
+		float scale = Math.min(tracker.data.hudScale / 100f, (graphics.guiHeight() - MARGIN * 2f) / rowsHeight);
+		width = WIDTH * scale;
+		height = rowsHeight * scale;
+		x = Math.min(tracker.data.hudX, Math.max(0, graphics.guiWidth() - width));
+		y = Math.min(tracker.data.hudY, Math.max(0, graphics.guiHeight() - height));
 		graphics.pose().pushMatrix();
-		graphics.pose().translate(Math.min(tracker.data.hudX, maxX), Math.min(tracker.data.hudY, maxY));
+		graphics.pose().translate(x, y);
 		graphics.pose().scale(scale, scale);
 
-		background(graphics, height, accent);
-		int y = PADDING;
+		background(graphics, WIDTH, rowsHeight, accent);
+		int rowY = PADDING;
 		for (Row row : rows) {
-			row.painter.paint(graphics, client.font, PADDING, y);
-			y += row.height;
+			row.painter.paint(graphics, client.font, PADDING, rowY);
+			rowY += row.height;
 		}
 		graphics.pose().popMatrix();
 	}
 
+	void outline(GuiGraphicsExtractor g, int color) {
+		int left = (int) x;
+		int top = (int) y;
+		int right = (int) Math.ceil(x + width);
+		int bottom = (int) Math.ceil(y + height);
+		g.fill(left, top, right, top + 1, color);
+		g.fill(left, bottom - 1, right, bottom, color);
+		g.fill(left, top, left + 1, bottom, color);
+		g.fill(right - 1, top, right, bottom, color);
+	}
+
+	boolean contains(double px, double py) {
+		return px >= x && px < x + width && py >= y && py < y + height;
+	}
+
+	float x() {
+		return x;
+	}
+
+	float y() {
+		return y;
+	}
+
+	float width() {
+		return width;
+	}
+
+	float height() {
+		return height;
+	}
+
 	/** A dark panel with clipped corners and a coloured edge along the top. */
-	private static void background(GuiGraphicsExtractor g, int height, int accent) {
-		g.fillGradient(1, 0, WIDTH - 1, height, BACKGROUND_TOP, BACKGROUND_BOTTOM);
+	static void background(GuiGraphicsExtractor g, int width, int height, int accent) {
+		g.fillGradient(1, 0, width - 1, height, BACKGROUND_TOP, BACKGROUND_BOTTOM);
 		g.fillGradient(0, 1, 1, height - 1, BACKGROUND_TOP, BACKGROUND_BOTTOM);
-		g.fillGradient(WIDTH - 1, 1, WIDTH, height - 1, BACKGROUND_TOP, BACKGROUND_BOTTOM);
-		g.fill(1, 0, WIDTH - 1, 2, accent);
-		g.fillGradient(1, 2, WIDTH - 1, 20, accent & 0x00FFFFFF | 0x38000000, accent & 0x00FFFFFF);
+		g.fillGradient(width - 1, 1, width, height - 1, BACKGROUND_TOP, BACKGROUND_BOTTOM);
+		g.fill(1, 0, width - 1, 2, accent);
+		g.fillGradient(1, 2, width - 1, 20, accent & 0x00FFFFFF | 0x38000000, accent & 0x00FFFFFF);
 	}
 
 	private List<Row> rows(Font font, LocalPlayer player, int accent) {
