@@ -90,7 +90,7 @@ public class Routes {
 	}
 
 	/** How far the player is from a route, and what is left of it from there. */
-	public record Progress(double offBy, Point closest, Route rest) {
+	public record Progress(double offBy, Point closest, int index, Route rest) {
 	}
 
 	public static Progress follow(Route route, Point here) {
@@ -121,7 +121,7 @@ public class Routes {
 		rest.addAll(points.subList(segment, points.size()));
 		double length = here.distance(closest);
 		for (int i = 1; i < rest.size(); i++) length += rest.get(i - 1).distance(rest.get(i));
-		return new Progress(best, closest, new Route(route.target, rest, length));
+		return new Progress(best, closest, segment, new Route(route.target, rest, length));
 	}
 
 	/** Nodes further away than this are not worth a line-of-sight check. */
@@ -191,22 +191,69 @@ public class Routes {
 		return new Route(target, points, length);
 	}
 
-	/** Taller changes than this are ledges, where the line should drop straight down instead. */
-	private static final double MAX_STEP = 1.3;
+	/** Distance between points on a curved route. */
+	public static final double STEP = 0.25;
+	/** How far the curve spreads around each corner, in blocks. Higher is more flowing but cuts corners more. */
+	private static final double CURVE = 2.5;
 
-	/** Raises each point to its highest neighbour, so the line is already up before it reaches a step. */
-	public static List<Point> clearSteps(List<Point> line) {
-		List<Point> out = new ArrayList<>();
-		for (int i = 0; i < line.size(); i++) {
-			Point p = line.get(i);
-			double y = p.y;
-			for (int j = Math.max(0, i - 1); j <= Math.min(line.size() - 1, i + 1); j++) {
-				double other = line.get(j).y;
-				if (other - p.y <= MAX_STEP) y = Math.max(y, other);
+	/** Turns a route made of straight pieces into one flowing curve with the same start and end. */
+	public static Route curve(Route route) {
+		List<Point> even = new ArrayList<>();
+		even.add(route.points.getFirst());
+		even.addAll(trail(route, STEP, Double.MAX_VALUE));
+		Point end = route.points.getLast();
+		if (even.size() > 1 && even.getLast().distance(end) < STEP / 2) even.removeLast();
+		even.add(end);
+
+		int reach = (int) Math.round(CURVE * 3 / STEP);
+		double[] weights = new double[reach + 1];
+		for (int i = 0; i <= reach; i++) weights[i] = Math.exp(-0.5 * Math.pow(i * STEP / CURVE, 2));
+		List<Point> out = new ArrayList<>(even.size());
+		double length = 0;
+		for (int i = 0; i < even.size(); i++) {
+			// Shrinking the reach near the ends keeps both of them exactly in place.
+			int r = Math.min(reach, Math.min(i, even.size() - 1 - i));
+			double x = 0;
+			double y = 0;
+			double z = 0;
+			double total = 0;
+			for (int j = -r; j <= r; j++) {
+				Point p = even.get(i + j);
+				double w = weights[Math.abs(j)];
+				x += p.x * w;
+				y += p.y * w;
+				z += p.z * w;
+				total += w;
 			}
-			out.add(new Point(p.x, y, p.z));
+			Point p = new Point(x / total, y / total, z / total);
+			if (i > 0) length += out.getLast().distance(p);
+			out.add(p);
+		}
+		return new Route(route.target, out, length);
+	}
+
+	/** Smooths floor heights into gentle slopes that stay above the floor, for points STEP apart. */
+	public static double[] smoothHeights(double[] floor) {
+		// Ignore thin bumps such as fence posts, then start climbing before each step is reached.
+		double[] clean = window(floor, 2, values -> values[values.length / 2]);
+		double[] raised = window(clean, 3, values -> values[values.length - 1]);
+		double[] soft = average(average(raised, 3), 3);
+		for (int i = 0; i < soft.length; i++) soft[i] = Math.max(soft[i], clean[i] - 0.05);
+		return soft;
+	}
+
+	private static double[] window(double[] in, int r, java.util.function.ToDoubleFunction<double[]> pick) {
+		double[] out = new double[in.length];
+		for (int i = 0; i < in.length; i++) {
+			double[] near = Arrays.copyOfRange(in, Math.max(0, i - r), Math.min(in.length, i + r + 1));
+			Arrays.sort(near);
+			out[i] = pick.applyAsDouble(near);
 		}
 		return out;
+	}
+
+	private static double[] average(double[] in, int r) {
+		return window(in, r, values -> Arrays.stream(values).average().orElse(0));
 	}
 
 	/** Evenly spaced points along the start of a route. */

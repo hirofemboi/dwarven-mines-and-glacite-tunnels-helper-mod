@@ -8,6 +8,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -27,8 +28,10 @@ final class Navigator {
 	private static final int REROUTE_COOLDOWN_TICKS = 10;
 	/** How long to wait for a falling or teleporting player to land before rerouting anyway. */
 	private static final int LANDING_TICKS = 20;
-	private static final double LINE_LENGTH = 64;
-	private static final double LINE_STEP = 0.5;
+	/** 64 blocks. */
+	private static final int LINE_POINTS = (int) (64 / Routes.STEP);
+	private static final int LINE_PADDING = 10;
+	private static final int FLOOR_REFRESH_TICKS = 40;
 	private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
 
 	private final Routes routes;
@@ -39,6 +42,7 @@ final class Navigator {
 	private Routes.Route route;
 	/** The part still ahead of the player. */
 	private Routes.Route rest;
+	private double[] floors = new double[0];
 	private List<Point> line = List.of();
 	private int ticks;
 	private int lastReroute;
@@ -109,8 +113,11 @@ final class Navigator {
 	}
 
 	private void setRoute(Routes.Route newRoute) {
-		route = newRoute;
-		rest = newRoute;
+		route = Routes.curve(newRoute);
+		rest = route;
+		floors = new double[route.points().size()];
+		Arrays.fill(floors, Double.NaN);
+		line = List.of();
 		lastReroute = ticks;
 		offRouteTicks = 0;
 		hiddenChecks = 0;
@@ -134,11 +141,13 @@ final class Navigator {
 			Routes.Route updated = routes.findTo(here, route.target(), p -> canSee(player, p));
 			if (updated != null) {
 				setRoute(updated);
+				progress = Routes.follow(route, here);
+				rest = progress.rest();
 			} else {
 				lastReroute = ticks;
 			}
 		}
-		if (ticks % 4 == 0 || line.isEmpty()) line = layOnGround(client.level, player);
+		line = layOnGround(client.level, player, progress.index());
 		return null;
 	}
 
@@ -164,11 +173,24 @@ final class Navigator {
 				ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
 	}
 
-	/** The map only has a point every few blocks, so drop the line onto the real floor between them. */
-	private List<Point> layOnGround(ClientLevel level, LocalPlayer player) {
+	/** Lifts the part of the curve ahead of the player onto the real floor, with smooth heights. */
+	private List<Point> layOnGround(ClientLevel level, LocalPlayer player, int from) {
+		List<Point> points = route.points();
+		// Look a little past both ends so the heights there are smooth as well.
+		int start = Math.max(0, from - LINE_PADDING);
+		int end = Math.min(points.size(), from + LINE_POINTS + LINE_PADDING);
+		double[] heights = new double[end - start];
+		for (int i = start; i < end; i++) {
+			// Measured once and kept, with a regular refresh for chunks that have loaded since.
+			if (Double.isNaN(floors[i]) || (i + ticks) % FLOOR_REFRESH_TICKS == 0) floors[i] = floor(level, player, points.get(i));
+			heights[i - start] = floors[i];
+		}
+		double[] smooth = Routes.smoothHeights(heights);
 		List<Point> out = new ArrayList<>();
-		for (Point p : Routes.trail(rest, LINE_STEP, LINE_LENGTH)) out.add(new Point(p.x(), floor(level, player, p), p.z()));
-		return Routes.clearSteps(out);
+		for (int i = from; i < Math.min(end, from + LINE_POINTS); i++) {
+			out.add(new Point(points.get(i).x(), smooth[i - start], points.get(i).z()));
+		}
+		return out;
 	}
 
 	private static double floor(ClientLevel level, LocalPlayer player, Point p) {
