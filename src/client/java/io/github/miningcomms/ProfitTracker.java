@@ -37,7 +37,11 @@ final class ProfitTracker {
 
 	private final Tracker tracker;
 	private final FossilTracker fossils;
+	/** Killing what was fished up is still fishing. */
+	private static final long FISHING_MILLIS = 60_000;
+
 	private long lastTool = Long.MIN_VALUE / 2;
+	private long lastRod = Long.MIN_VALUE / 2;
 	private Place shown = Place.TUNNELS;
 
 	ProfitTracker(Tracker tracker, FossilTracker fossils) {
@@ -46,16 +50,23 @@ final class ProfitTracker {
 		this.bazaar = fossils.bazaar;
 	}
 
-	void tick(LocalPlayer player, boolean holdingTool) {
+	void tick(LocalPlayer player, boolean holdingTool, boolean holdingRod) {
 		long now = System.currentTimeMillis();
-		if (holdingTool) lastTool = now;
+		if (holdingTool) {
+			lastTool = now;
+			lastRod = Long.MIN_VALUE / 2;
+		}
+		if (holdingRod) lastRod = now;
 		boolean hollows = tracker.island.equals("Crystal Hollows");
 		Place region = player == null ? null : hollows ? Place.GEMS
 				: tracker.inMineshaft() || tracker.inTunnels ? Place.TUNNELS
 				: tracker.island.equals("Dwarven Mines") ? Place.DWARVEN : null;
-		boolean working = hollows ? now - lastTool <= tracker.data.offDelaySeconds * 1000L : tracker.isOn() && !fossils.isHere();
+		// Gemstones only count with a pickaxe or drill in hand.
+		boolean working = hollows ? holdingTool : tracker.isOn() && !fossils.isHere();
+		boolean searching = now - lastTool <= tracker.data.offDelaySeconds * 1000L;
 		profits.paused = tracker.paused;
-		profits.tick(now, region, hollows && player != null && inNucleus(player), tracker.inMineshaft(), working);
+		profits.tick(now, region, hollows && player != null && inNucleus(player), tracker.inMineshaft(), working,
+				searching, now - lastRod < FISHING_MILLIS);
 		if (showing() != null) {
 			bazaar.keepFresh();
 			bazaar.keepAuctionsFresh(tracker.data.auctionPrices);

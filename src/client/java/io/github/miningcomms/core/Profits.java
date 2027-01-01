@@ -3,6 +3,7 @@ package io.github.miningcomms.core;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,7 +26,7 @@ public class Profits {
 		/** The Glacite Tunnels and the mineshafts found in them. */
 		TUNNELS("GLACITE PROFIT", "Mineshafts", "", true),
 		NUCLEUS("NUCLEUS PROFIT", "Runs", "Per run", true),
-		/** Mining anywhere in the Crystal Hollows outside a Nucleus run. */
+		/** Mining with a pickaxe or drill in hand anywhere in the Crystal Hollows outside a Nucleus run. */
 		GEMS("GEMSTONE PROFIT", "Pristine finds", "", false);
 
 		public final String title;
@@ -81,15 +82,26 @@ public class Profits {
 		}
 	}
 
+	/** A stretch of time in one mining area. */
 	private static final class Span {
+		/** The tracker that was running, or null if none was. */
 		final Place place;
+		/** With a pickaxe or drill in hand in the Crystal Hollows. */
+		final boolean gems;
+		final boolean fishing;
 		final long start;
 		long end;
 
-		Span(Place place, long start) {
+		Span(Place place, boolean gems, boolean fishing, long start) {
 			this.place = place;
+			this.gems = gems;
+			this.fishing = fishing;
 			this.start = start;
 			this.end = start;
+		}
+
+		long overlap(long from, long to) {
+			return Math.min(to, end) - Math.max(from, start);
 		}
 	}
 
@@ -129,6 +141,7 @@ public class Profits {
 	private boolean inNucleus;
 	private boolean inShaft;
 	private boolean on;
+	private boolean fishing;
 	private boolean running;
 	private long searchMillis;
 	private long lastGem = Long.MIN_VALUE / 2;
@@ -163,30 +176,40 @@ public class Profits {
 	}
 
 	/** @param region where the player is, with GEMS for all of the Crystal Hollows, or null
-	 *  @param on whether the player is working there, rather than passing through */
-	public void tick(long now, Place region, boolean inNucleus, boolean inShaft, boolean on) {
+	 *  @param on whether the player is working there, rather than passing through. In the Crystal Hollows this means
+	 *            holding a pickaxe or drill right now
+	 *  @param searching whether the time may belong to a Nucleus run that has not found a crystal yet
+	 *  @param fishing nothing counts while fishing */
+	public void tick(long now, Place region, boolean inNucleus, boolean inShaft, boolean on, boolean searching, boolean fishing) {
 		long elapsed = lastTick < 0 ? 0 : Math.clamp(now - lastTick, 0, 5000);
 		lastTick = now;
 		this.region = region;
 		this.inNucleus = inNucleus;
-		this.on = on;
+		this.on = on && !fishing;
+		this.fishing = fishing;
 		if (inShaft && !this.inShaft && !paused) ledger(Place.TUNNELS).count++;
 		this.inShaft = inShaft;
 
 		if (region != null) {
-			if (history.isEmpty() || history.getLast().place != region || now - history.getLast().end > 5000) history.add(new Span(region, now));
+			Place place = current(now);
+			boolean gems = region == Place.GEMS && this.on;
+			Span latest = history.isEmpty() ? null : history.getLast();
+			if (latest == null || latest.place != place || latest.gems != gems || latest.fishing != fishing || now - latest.end > 5000) {
+				if (latest != null && now - latest.end <= 5000) latest.end = now;
+				history.add(new Span(place, gems, fishing, now));
+			}
 			history.getLast().end = now;
 		}
 		history.removeIf(span -> now - span.end > 180_000);
 
-		if (paused || region == null) return;
+		if (paused || region == null || fishing) return;
 		if (region != Place.GEMS) {
 			if (on) ledger(region).activeMillis += elapsed;
 		} else if (current(now) == Place.NUCLEUS && running) {
 			ledger(Place.NUCLEUS).activeMillis += elapsed;
 		} else if (minedRecently(now)) {
-			if (!inNucleus) ledger(Place.GEMS).activeMillis += elapsed;
-		} else if (on) {
+			if (on && !inNucleus) ledger(Place.GEMS).activeMillis += elapsed;
+		} else if (searching) {
 			// This may turn out to be the search for a run's first crystal.
 			searchMillis = Math.min(MAX_SEARCH_MILLIS, searchMillis + elapsed);
 		}
@@ -198,14 +221,15 @@ public class Profits {
 
 	/** @return the one tracker that belongs to what the player is doing, or null */
 	public Place current(long now) {
+		if (fishing) return null;
 		if (region != Place.GEMS) return region;
-		if (inNucleus) return Place.NUCLEUS;
-		return running && !minedRecently(now) ? Place.NUCLEUS : Place.GEMS;
+		if (inNucleus || running && !minedRecently(now)) return Place.NUCLEUS;
+		return on ? Place.GEMS : null;
 	}
 
 	/** Like {@link #current}, but null while the player is not working. */
 	public Place showing(long now) {
-		return on || region == Place.GEMS && (running || inNucleus) ? current(now) : null;
+		return on || region == Place.GEMS ? current(now) : null;
 	}
 
 	public void onCommission() {
@@ -246,9 +270,13 @@ public class Profits {
 
 	/** @return the tracker an item found now belongs to, or null */
 	Place placeFor(String name, long now) {
-		if (region != Place.GEMS) return region;
+		return region == Place.GEMS && on && isMined(name) ? Place.GEMS : current(now);
+	}
+
+	/** Whether this only comes from mining in the Crystal Hollows, whatever else is going on. */
+	private static boolean isMined(String name) {
 		String base = Compacting.of(name).base();
-		return base.endsWith("_GEM") || base.equals("HARD_STONE") ? Place.GEMS : current(now);
+		return base.endsWith("_GEM") || base.equals("HARD_STONE");
 	}
 
 	/** Uses up credit for the same item, then for what it is made of. @return how many raw items are really new */
@@ -288,7 +316,9 @@ public class Profits {
 			if (line.group(1).startsWith("-")) taken(clean(line.group(2)), Tracker.number(line.group(1).substring(1)), now);
 		}
 		Matcher window = SACK_WINDOW.matcher(Tracker.strip(message));
-		Place place = mostlyIn(now - (window.find() ? Tracker.number(window.group(1)) : 30) * 1000, now);
+		long from = now - (window.find() ? Tracker.number(window.group(1)) : 30) * 1000;
+		Place place = mostlyIn(from, now);
+		boolean gems = place != Place.DWARVEN && place != Place.TUNNELS && minedGems(from, now);
 		// Compacted items first, so that they use the credit of the ore they are made of.
 		lines.sort(Comparator.comparingLong((Matcher line) -> Compacting.of(clean(line.group(2))).units()).reversed());
 		for (Matcher line : lines) {
@@ -296,8 +326,9 @@ public class Profits {
 			String name = clean(line.group(2));
 			long units = afterCredit(name, Tracker.number(line.group(1).substring(1)), now);
 			if (OTHER_SACKS.matcher(line.group(3)).matches()) continue;
-			Place target = place == Place.GEMS && region == Place.GEMS ? placeFor(name, now) : place;
-			if (units > 0 && place == Place.GEMS && name.endsWith(" Gemstone") && !paused) lastGem = now;
+			Place target = place;
+			if (region == Place.GEMS && isMined(name)) target = gems ? Place.GEMS : null;
+			if (units > 0 && target == Place.GEMS && name.endsWith(" Gemstone") && !paused) lastGem = now;
 			add(name, units, target);
 		}
 	}
@@ -316,14 +347,26 @@ public class Profits {
 		return name.replaceAll("^[^\\p{L}\\p{N}]+", "").strip();
 	}
 
-	/** The message covers the last half minute, so use the place where most of it was spent. */
+	/** The message covers the last half minute, so use what most of it was spent on. Null if that was none of the trackers. */
 	private Place mostlyIn(long from, long to) {
-		Map<Place, Long> time = new EnumMap<>(Place.class);
+		Map<Place, Long> time = new HashMap<>();
 		for (Span span : history) {
-			long overlap = Math.min(to, span.end) - Math.max(from, span.start);
+			long overlap = span.overlap(from, to);
 			if (overlap >= 0) time.merge(span.place, overlap, Long::sum);
 		}
 		return time.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+	}
+
+	/** Teleporting between veins takes the drill out of hand, so gemstones only need more mining than fishing. */
+	private boolean minedGems(long from, long to) {
+		long mining = 0;
+		long fished = 0;
+		for (Span span : history) {
+			long overlap = Math.max(0, span.overlap(from, to));
+			if (span.gems) mining += overlap;
+			if (span.fishing) fished += overlap;
+		}
+		return mining > 0 && mining >= fished;
 	}
 
 	/** @return the corpse or run this message finished, or null */

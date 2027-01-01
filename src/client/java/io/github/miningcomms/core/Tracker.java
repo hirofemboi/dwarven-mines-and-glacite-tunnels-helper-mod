@@ -100,6 +100,10 @@ public class Tracker {
 		return lore.stream().anyMatch(line -> MINING_TOOL.matcher(strip(line)).find());
 	}
 
+	public static boolean isFishingRod(List<String> lore) {
+		return lore.stream().anyMatch(line -> strip(line).contains("FISHING ROD"));
+	}
+
 	/** On while mining, and for a while after so walking between commissions still counts. */
 	public boolean isOn() {
 		return inMines() && lastMining >= 0 && lastTick - lastMining <= data.offDelaySeconds * 1000L;

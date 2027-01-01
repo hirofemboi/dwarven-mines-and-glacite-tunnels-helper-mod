@@ -106,10 +106,11 @@ public class MiningCommsClient implements ClientModInitializer {
 	}
 
 	private void onTick(Minecraft client) {
-		boolean holdingTool = client.player != null && Tracker.isMiningTool(textOf(client.player.getMainHandItem()));
+		List<String> held = client.player == null ? List.of() : textOf(client.player.getMainHandItem());
+		boolean holdingTool = Tracker.isMiningTool(held);
 		tracker.tick(System.currentTimeMillis(), holdingTool);
 		fossils.tick(client.player);
-		profits.tick(client.player, holdingTool);
+		profits.tick(client.player, holdingTool, Tracker.isFishingRod(held));
 		if (client.player == null) return;
 		if (menuRequested) {
 			menuRequested = false;
