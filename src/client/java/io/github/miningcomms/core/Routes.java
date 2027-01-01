@@ -80,6 +80,28 @@ public class Routes {
 		return new Destination("Emissary (claim)", n -> n.k.equals("Emissary"));
 	}
 
+	/** The Tunnels share a server with the Dwarven Mines and start south of the base camp. */
+	public static boolean isInTunnels(double y, double z) {
+		return z > 190 && y > 112;
+	}
+
+	/** The closest matching places in a straight line, on the same side of the base camp as the player. */
+	public List<Point> spots(Point from, Destination to, int max) {
+		List<Point> found = new ArrayList<>();
+		for (Node node : nodes) {
+			Point p = node.point();
+			if (to.matches().test(node) && isInTunnels(p.y, p.z) == isInTunnels(from.y, from.z)) found.add(p);
+		}
+		found.sort((a, b) -> Double.compare(a.distance(from), b.distance(from)));
+		List<Point> out = new ArrayList<>();
+		for (Point p : found) {
+			if (out.size() >= max) break;
+			// Veins right next to each other only need one label.
+			if (out.stream().allMatch(o -> o.distance(p) >= 8)) out.add(p);
+		}
+		return out;
+	}
+
 	/** Route to the closest matching place by walking distance, ignoring places already skipped. */
 	public Route find(Point from, Destination to, Set<Integer> skip, Predicate<Point> visible) {
 		return search(from, i -> !skip.contains(i) && to.matches().test(nodes[i]), visible);
@@ -198,6 +220,10 @@ public class Routes {
 
 	/** Turns a route made of straight pieces into one flowing curve with the same start and end. */
 	public static Route curve(Route route) {
+		return curve(route, CURVE);
+	}
+
+	static Route curve(Route route, double spread) {
 		List<Point> even = new ArrayList<>();
 		even.add(route.points.getFirst());
 		even.addAll(trail(route, STEP, Double.MAX_VALUE));
@@ -205,9 +231,9 @@ public class Routes {
 		if (even.size() > 1 && even.getLast().distance(end) < STEP / 2) even.removeLast();
 		even.add(end);
 
-		int reach = (int) Math.round(CURVE * 3 / STEP);
+		int reach = (int) Math.round(spread * 3 / STEP);
 		double[] weights = new double[reach + 1];
-		for (int i = 0; i <= reach; i++) weights[i] = Math.exp(-0.5 * Math.pow(i * STEP / CURVE, 2));
+		for (int i = 0; i <= reach; i++) weights[i] = Math.exp(-0.5 * Math.pow(i * STEP / spread, 2));
 		List<Point> out = new ArrayList<>(even.size());
 		double length = 0;
 		for (int i = 0; i < even.size(); i++) {

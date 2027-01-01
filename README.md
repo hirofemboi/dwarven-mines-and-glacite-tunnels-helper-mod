@@ -4,6 +4,7 @@ A client-side Fabric mod for Hypixel SkyBlock's Dwarven Mines and Glacite Tunnel
 
 - Commissions done, commissions per hour, HotM XP, XP per commission, powder gained and corpses looted
 - Tips on what to do next, based on your active commissions and how long each kind usually takes you
+- Waypoints with names and distances for your active commissions, and for an Emissary when one is ready to claim
 - A green overlay on completed commissions in the Commissions menu
 - Right-click a commission in the Commissions menu for a solid line to it. Right-click it again for the next closest spot
 
@@ -29,6 +30,7 @@ In game, use `/widget` to turn on the **Commissions** and **Powders** widgets in
 | `/comms tips` | Show every tip at once |
 | `/comms stop` | Clear the route |
 | `/comms hud`, `/comms hidetips` | Turn the panel or tips on and off |
+| `/comms waypoints` | Turn the waypoints on and off |
 | `/comms highlight` | Turn the green overlay on completed commissions on and off |
 | `/comms scale <50-200>` | Change the panel size, in percent |
 | `/comms delay <seconds>` | How long the tracker stays on after you put your mining tool away (default 60) |

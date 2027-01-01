@@ -28,6 +28,7 @@ final class Commands {
 		root.then(action("hud", c -> "HUD " + onOff(data.hudEnabled = !data.hudEnabled)));
 		root.then(action("hidetips", c -> "Tips " + onOff(data.showTips = !data.showTips)));
 		root.then(action("highlight", c -> "Completed commission highlight " + onOff(data.highlightCompleted = !data.highlightCompleted)));
+		root.then(action("waypoints", c -> "Waypoints " + onOff(data.showWaypoints = !data.showWaypoints)));
 		root.then(action("tips", c -> String.join("\n", Advisor.tips(tracker, System.currentTimeMillis()))));
 		root.then(action("pause", c -> (tracker.paused = !tracker.paused) ? "Session paused" : "Session resumed"));
 		root.then(action("stop", c -> {

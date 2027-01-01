@@ -40,6 +40,7 @@ public class MiningCommsClient implements ClientModInitializer {
 
 	private Navigator navigator;
 	private Hud hud;
+	private Waypoints waypoints;
 	private int ticks;
 
 	@Override
@@ -47,6 +48,7 @@ public class MiningCommsClient implements ClientModInitializer {
 		tracker = new Tracker(Config.load());
 		navigator = new Navigator();
 		hud = new Hud(tracker, navigator);
+		waypoints = new Waypoints(tracker, navigator);
 
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath("miningcomms", "panel"), hud::render);
@@ -54,6 +56,7 @@ public class MiningCommsClient implements ClientModInitializer {
 				(dispatcher, context) -> Commands.register(dispatcher, tracker, navigator));
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(new RouteRenderer(navigator, tracker.data)::render);
+		LevelRenderEvents.COLLECT_SUBMITS.register(waypoints::render);
 
 		// Listen to both, so commissions still count if another mod hides the message.
 		ClientReceiveMessageEvents.GAME.register(this::onMessage);
@@ -91,11 +94,11 @@ public class MiningCommsClient implements ClientModInitializer {
 			menuRequested = false;
 			client.gui.setScreen(new SettingsScreen(tracker, navigator, hud));
 		}
-		// The Tunnels share a server with the Dwarven Mines and start south of the base camp.
-		tracker.inTunnels = tracker.island.equals("Dwarven Mines") && client.player.getZ() > 190 && client.player.getY() > 112;
+		tracker.inTunnels = tracker.island.equals("Dwarven Mines") && Routes.isInTunnels(client.player.getY(), client.player.getZ());
 		if (++ticks % 20 == 0) readTabList(client);
 		String message = navigator.tick(client);
 		if (message != null) client.player.sendSystemMessage(message(message));
+		if (ticks % 5 == 0) waypoints.update(client.player);
 	}
 
 	private static void readTabList(Minecraft client) {

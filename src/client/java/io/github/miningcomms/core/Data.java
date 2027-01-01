@@ -8,6 +8,9 @@ public class Data {
 	public boolean hudEnabled = true;
 	public boolean showTips = true;
 	public boolean highlightCompleted = true;
+	public boolean showWaypoints = true;
+	/** How many of the closest spots to label for each commission. */
+	public int waypointsEach = 3;
 	public int hudX = 4;
 	public int hudY = 60;
 	public int hudScale = 100;

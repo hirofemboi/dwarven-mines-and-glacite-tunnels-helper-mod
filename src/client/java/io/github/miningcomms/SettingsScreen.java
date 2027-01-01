@@ -75,6 +75,9 @@ final class SettingsScreen extends Screen {
 		toggle("Panel", () -> data.hudEnabled, v -> data.hudEnabled = v);
 		toggle("Tips", () -> data.showTips, v -> data.showTips = v);
 		toggle("Green overlay on finished", () -> data.highlightCompleted, v -> data.highlightCompleted = v);
+		toggle("Waypoints", () -> data.showWaypoints, v -> data.showWaypoints = v);
+		stepper("Waypoints for each", () -> String.valueOf(data.waypointsEach),
+				step -> data.waypointsEach = Math.clamp(data.waypointsEach + Integer.signum(step), 1, 20));
 		stepper("Panel size", () -> data.hudScale + "%", step -> data.hudScale = Math.clamp(data.hudScale + step * 5, 50, 200));
 		stepper("Route line height", () -> String.format(Locale.US, "%.1f", data.lineHeight / 100.0),
 				step -> data.lineHeight = Math.clamp(data.lineHeight + step * 10, 10, 200));

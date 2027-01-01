@@ -2,6 +2,7 @@ package io.github.miningcomms;
 
 import io.github.miningcomms.core.Routes;
 import io.github.miningcomms.core.Routes.Point;
+import io.github.miningcomms.core.Terrain;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -31,7 +32,10 @@ final class Navigator {
 	/** 64 blocks. */
 	private static final int LINE_POINTS = (int) (64 / Routes.STEP);
 	private static final int LINE_PADDING = 10;
-	private static final int FLOOR_REFRESH_TICKS = 40;
+	/** Measured beyond the end of the line, so it can move forward without measuring every tick. */
+	private static final int SCAN_AHEAD = 48;
+	private static final int SCAN_TICKS = 10;
+	private static final int MAX_DETOURS_PER_SCAN = 4;
 	private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
 
 	private final Routes routes;
@@ -45,6 +49,8 @@ final class Navigator {
 	/** Length of the whole trip, kept through reroutes so the percentage does not start over. */
 	private double tripLength;
 	private double[] floors = new double[0];
+	/** Where obstacles have been found on this route. */
+	private final List<Point> detours = new ArrayList<>();
 	private List<Point> line = List.of();
 	private int lineStart;
 	private int ticks;
@@ -124,8 +130,8 @@ final class Navigator {
 	private void setRoute(Routes.Route newRoute) {
 		route = Routes.curve(newRoute);
 		rest = route;
-		floors = new double[route.points().size()];
-		Arrays.fill(floors, Double.NaN);
+		floors = Terrain.unknown(route);
+		detours.clear();
 		line = List.of();
 		lastReroute = ticks;
 		offRouteTicks = 0;
@@ -158,7 +164,14 @@ final class Navigator {
 		}
 		// Ending up further away than the start makes the trip longer, rather than going below 0%.
 		tripLength = Math.max(tripLength, rest.length());
-		line = layOnGround(client.level, player, progress.index());
+		if (ticks % SCAN_TICKS == 0 || !isMeasured(progress.index())) {
+			fitToTerrain(client.level, player);
+			progress = Routes.follow(route, here);
+			rest = progress.rest();
+			// A detour next to the player can move them to a part that was not measured.
+			if (!isMeasured(progress.index())) return null;
+		}
+		line = lineFrom(progress.index());
 		lineStart = progress.index();
 		return null;
 	}
@@ -185,19 +198,59 @@ final class Navigator {
 				ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
 	}
 
-	/** Lifts the part of the curve ahead of the player onto the real floor, with smooth heights. */
-	private List<Point> layOnGround(ClientLevel level, LocalPlayer player, int from) {
+	/** Measures the floor along the next stretch of the route, and bends it around anything in the way. */
+	private void fitToTerrain(ClientLevel level, LocalPlayer player) {
+		Terrain.Ground ground = (x, y, z) -> probe(level, player, x, y, z);
+		for (int tries = 0; tries < MAX_DETOURS_PER_SCAN; tries++) {
+			int from = Routes.follow(route, position(player)).index();
+			int start = Math.max(0, from - LINE_PADDING);
+			int end = Math.min(route.points().size(), from + LINE_POINTS + LINE_PADDING + SCAN_AHEAD);
+			boolean[] blocked = Terrain.walk(route.points(), floors, start, end, ground);
+			route = Terrain.settle(route, floors, blocked, start, end);
+
+			Routes.Route better = null;
+			int search = from;
+			while (better == null) {
+				int first = Terrain.firstBlocked(blocked, search, end);
+				if (first < 0) return;
+				Point at = route.points().get(first);
+				// Each obstacle gets a couple of chances, so a spot with no way around is not searched forever.
+				if (detours.stream().filter(p -> p.distance(at) < 3).count() < 2) {
+					detours.add(at);
+					better = Terrain.avoid(route, floors, blocked, search, end, ground);
+				}
+				if (better == null) {
+					search = first;
+					while (search < end && blocked[search]) search++;
+				}
+			}
+			route = better;
+			floors = Terrain.unknown(route);
+		}
+		// The last detour still needs its heights.
+		int from = Routes.follow(route, position(player)).index();
+		int start = Math.max(0, from - LINE_PADDING);
+		int end = Math.min(route.points().size(), from + LINE_POINTS + LINE_PADDING + SCAN_AHEAD);
+		boolean[] blocked = Terrain.walk(route.points(), floors, start, end, ground);
+		route = Terrain.settle(route, floors, blocked, start, end);
+	}
+
+	/** One look straight down from head height: finds the floor, or that something solid is in the way. */
+	private static double probe(ClientLevel level, LocalPlayer player, double x, double y, double z) {
+		BlockHitResult hit = level.clip(new ClipContext(new Vec3(x, y + 1.7, z), new Vec3(x, y - 4, z),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		if (hit.getType() == HitResult.Type.MISS) return Terrain.NO_FLOOR;
+		double height = hit.getLocation().y;
+		return height > y + 1.2 ? Terrain.BLOCKED : height;
+	}
+
+	/** The part of the line ahead of the player, with smooth heights. */
+	private List<Point> lineFrom(int from) {
 		List<Point> points = route.points();
 		// Look a little past both ends so the heights there are smooth as well.
 		int start = Math.max(0, from - LINE_PADDING);
 		int end = Math.min(points.size(), from + LINE_POINTS + LINE_PADDING);
-		double[] heights = new double[end - start];
-		for (int i = start; i < end; i++) {
-			// Measured once and kept, with a regular refresh for chunks that have loaded since.
-			if (Double.isNaN(floors[i]) || (i + ticks) % FLOOR_REFRESH_TICKS == 0) floors[i] = floor(level, player, points.get(i));
-			heights[i - start] = floors[i];
-		}
-		double[] smooth = Routes.smoothHeights(heights);
+		double[] smooth = Routes.smoothHeights(Arrays.copyOfRange(floors, start, end));
 		List<Point> out = new ArrayList<>();
 		for (int i = from; i < Math.min(end, from + LINE_POINTS); i++) {
 			out.add(new Point(points.get(i).x(), smooth[i - start], points.get(i).z()));
@@ -205,17 +258,12 @@ final class Navigator {
 		return out;
 	}
 
-	private static double floor(ClientLevel level, LocalPlayer player, Point p) {
-		// Start low so ceilings are not mistaken for floors, then higher in case the line is buried.
-		for (double above : new double[] {1.2, 3.2, 6.2}) {
-			double top = p.y() + above;
-			BlockHitResult hit = level.clip(new ClipContext(new Vec3(p.x(), top, p.z()), new Vec3(p.x(), p.y() - 4, p.z()),
-					ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-			// Nothing below: a gap to cross, so keep the line in the air.
-			if (hit.getType() == HitResult.Type.MISS) return p.y();
-			if (hit.getLocation().y < top - 0.01) return hit.getLocation().y;
+	private boolean isMeasured(int from) {
+		int end = Math.min(floors.length, from + LINE_POINTS + LINE_PADDING);
+		for (int i = Math.max(0, from - LINE_PADDING); i < end; i++) {
+			if (Double.isNaN(floors[i])) return false;
 		}
-		return p.y();
+		return true;
 	}
 
 	/** How much of the trip is done, from 0 to 1. */
@@ -238,7 +286,11 @@ final class Navigator {
 		return ARROWS[index] + " " + Math.round(rest.length()) + "m";
 	}
 
-	private static Point position(LocalPlayer player) {
+	Routes routes() {
+		return routes;
+	}
+
+	static Point position(LocalPlayer player) {
 		return new Point(player.getX(), player.getY(), player.getZ());
 	}
 }
