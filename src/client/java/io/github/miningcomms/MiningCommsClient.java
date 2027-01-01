@@ -53,7 +53,7 @@ public class MiningCommsClient implements ClientModInitializer {
 		ClientCommandRegistrationCallback.EVENT.register(
 				(dispatcher, context) -> Commands.register(dispatcher, tracker, navigator));
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
-		LevelRenderEvents.COLLECT_SUBMITS.register(new RouteRenderer(navigator)::render);
+		LevelRenderEvents.COLLECT_SUBMITS.register(new RouteRenderer(navigator, tracker.data)::render);
 
 		// Listen to both, so commissions still count if another mod hides the message.
 		ClientReceiveMessageEvents.GAME.register(this::onMessage);

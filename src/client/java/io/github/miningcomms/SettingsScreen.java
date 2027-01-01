@@ -5,6 +5,7 @@ import io.github.miningcomms.core.Data;
 import io.github.miningcomms.core.Tracker;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -75,6 +76,8 @@ final class SettingsScreen extends Screen {
 		toggle("Tips", () -> data.showTips, v -> data.showTips = v);
 		toggle("Green overlay on finished", () -> data.highlightCompleted, v -> data.highlightCompleted = v);
 		stepper("Panel size", () -> data.hudScale + "%", step -> data.hudScale = Math.clamp(data.hudScale + step * 5, 50, 200));
+		stepper("Route line height", () -> String.format(Locale.US, "%.1f", data.lineHeight / 100.0),
+				step -> data.lineHeight = Math.clamp(data.lineHeight + step * 10, 10, 200));
 		heading("TRACKING");
 		toggle("Pause session", () -> tracker.paused, v -> tracker.paused = v);
 		stepper("Turn off after", () -> data.offDelaySeconds + "s",

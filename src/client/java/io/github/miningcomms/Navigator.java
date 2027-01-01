@@ -168,12 +168,12 @@ final class Navigator {
 	private List<Point> layOnGround(ClientLevel level, LocalPlayer player) {
 		List<Point> out = new ArrayList<>();
 		for (Point p : Routes.trail(rest, LINE_STEP, LINE_LENGTH)) out.add(new Point(p.x(), floor(level, player, p), p.z()));
-		return out;
+		return Routes.clearSteps(out);
 	}
 
 	private static double floor(ClientLevel level, LocalPlayer player, Point p) {
 		// Start low so ceilings are not mistaken for floors, then higher in case the line is buried.
-		for (double above : new double[] {1.2, 3.2}) {
+		for (double above : new double[] {1.2, 3.2, 6.2}) {
 			double top = p.y() + above;
 			BlockHitResult hit = level.clip(new ClipContext(new Vec3(p.x(), top, p.z()), new Vec3(p.x(), p.y() - 4, p.z()),
 					ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));

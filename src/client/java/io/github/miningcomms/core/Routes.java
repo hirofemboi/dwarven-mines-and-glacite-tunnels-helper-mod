@@ -191,6 +191,24 @@ public class Routes {
 		return new Route(target, points, length);
 	}
 
+	/** Taller changes than this are ledges, where the line should drop straight down instead. */
+	private static final double MAX_STEP = 1.3;
+
+	/** Raises each point to its highest neighbour, so the line is already up before it reaches a step. */
+	public static List<Point> clearSteps(List<Point> line) {
+		List<Point> out = new ArrayList<>();
+		for (int i = 0; i < line.size(); i++) {
+			Point p = line.get(i);
+			double y = p.y;
+			for (int j = Math.max(0, i - 1); j <= Math.min(line.size() - 1, i + 1); j++) {
+				double other = line.get(j).y;
+				if (other - p.y <= MAX_STEP) y = Math.max(y, other);
+			}
+			out.add(new Point(p.x, y, p.z));
+		}
+		return out;
+	}
+
 	/** Evenly spaced points along the start of a route. */
 	public static List<Point> trail(Route route, double spacing, double maxLength) {
 		List<Point> out = new ArrayList<>();

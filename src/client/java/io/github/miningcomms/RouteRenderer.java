@@ -2,44 +2,44 @@ package io.github.miningcomms;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.miningcomms.core.Data;
 import io.github.miningcomms.core.Routes.Point;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.Vec3;
 
-/** Draws the route as a solid ribbon on the ground, with a beam at the destination. */
+/** Draws the route as a thin solid ribbon floating above the ground. */
 final class RouteRenderer {
 	private static final int EDGE = 0xFF0B3D22;
 	private static final int FILL = 0xFF35E07A;
 	private static final int PULSE = 0xFFD8FFE6;
-	private static final int BEAM = 0xFF35E07A;
-	private static final double EDGE_HALF_WIDTH = 0.24;
-	private static final double FILL_HALF_WIDTH = 0.16;
-	private static final double HEIGHT = 0.08;
+	private static final double EDGE_HALF_WIDTH = 0.1;
+	private static final double FILL_HALF_WIDTH = 0.065;
 	/** Points between the light bands that run along the line, and how many points each covers. */
 	private static final int PULSE_GAP = 14;
 	private static final int PULSE_LENGTH = 2;
 
 	private final Navigator navigator;
+	private final Data data;
 
-	RouteRenderer(Navigator navigator) {
+	RouteRenderer(Navigator navigator, Data data) {
 		this.navigator = navigator;
+		this.data = data;
 	}
 
 	void render(LevelRenderContext context) {
 		if (!navigator.isActive()) return;
 		List<Point> line = navigator.line();
-		Point target = navigator.target();
 		int phase = (int) (System.currentTimeMillis() / 60 % PULSE_GAP);
 
+		double height = data.lineHeight / 100.0;
 		Vec3 camera = context.levelState().cameraRenderState.pos;
 		PoseStack poses = context.poseStack();
 		poses.pushPose();
 		context.submitNodeCollector().submitCustomGeometry(poses, RenderTypes.debugFilledBox(), (pose, buffer) -> {
-			ribbon(pose, buffer, camera, line, EDGE_HALF_WIDTH, HEIGHT, -1);
-			ribbon(pose, buffer, camera, line, FILL_HALF_WIDTH, HEIGHT + 0.03, phase);
-			beam(pose, buffer, camera, target);
+			ribbon(pose, buffer, camera, line, EDGE_HALF_WIDTH, height, -1);
+			ribbon(pose, buffer, camera, line, FILL_HALF_WIDTH, height + 0.02, phase);
 		});
 		poses.popPose();
 	}
@@ -74,20 +74,6 @@ final class RouteRenderer {
 					b.x() - sideX, b.y() + height, b.z() - sideZ);
 			lastX = sideX;
 			lastZ = sideZ;
-		}
-	}
-
-	private static void beam(PoseStack.Pose pose, VertexConsumer buffer, Vec3 camera, Point at) {
-		double r = 0.12;
-		double bottom = at.y();
-		double top = at.y() + 12;
-		double[][] corners = {{-r, -r}, {r, -r}, {r, r}, {-r, r}};
-		for (int i = 0; i < 4; i++) {
-			double[] a = corners[i];
-			double[] b = corners[(i + 1) % 4];
-			quad(pose, buffer, camera, BEAM,
-					at.x() + a[0], bottom, at.z() + a[1], at.x() + b[0], bottom, at.z() + b[1],
-					at.x() + b[0], top, at.z() + b[1], at.x() + a[0], top, at.z() + a[1]);
 		}
 	}
 
