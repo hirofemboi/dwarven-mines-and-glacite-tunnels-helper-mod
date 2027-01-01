@@ -27,7 +27,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-Further NPC positions come from https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO,
+Further NPC positions, item ids and compacting recipes come from https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO,
 used under the following license:
 
 MIT License
@@ -52,4 +52,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Disputed NPC positions were checked against https://hypixelskyblock.minecraft.wiki.
+Disputed NPC positions and reward numbers were checked against https://hypixelskyblock.minecraft.wiki.
+
+## Services used while playing
+
+Auction prices are provided by SkyCofl, https://sky.coflnet.com. Its free API is for personal use, and its data may not
+be redistributed or resold. Bazaar prices come from the Hypixel Public API, https://api.hypixel.net.
+
+## Consulted, but not included
+
+Chat message formats and feature ideas were checked against SkyHanni (https://github.com/hannibal002/SkyHanni) and
+Skyblocker (https://github.com/SkyblockerMod/Skyblocker). No code from either is part of this mod.
+
+Not affiliated with, endorsed by or sponsored by Hypixel, Mojang or any project named here.

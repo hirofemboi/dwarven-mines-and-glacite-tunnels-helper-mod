@@ -8,6 +8,18 @@ public class Data {
 	public boolean hudEnabled = true;
 	public boolean showTips = true;
 	public boolean highlightCompleted = true;
+	public boolean highlightCorpses = true;
+	public boolean announceShaft = true;
+	public boolean fossilProfit = true;
+	public boolean profitPanel = true;
+	/** Whether to look up auction prices for items that are not on the Bazaar. */
+	public boolean auctionPrices = true;
+	/** Where the profit panel is. -1 = the bottom right corner. */
+	public int profitX = -1;
+	public int profitY = -1;
+	public int profitScale = 80;
+	/** True to value loot and scrap at order prices, false for buying and selling instantly. */
+	public boolean fossilOrders = false;
 	public boolean showWaypoints = true;
 	/** How many of the closest spots to label for each commission. */
 	public int waypointsEach = 3;
@@ -22,6 +34,8 @@ public class Data {
 	public boolean showMeter = true;
 	/** How far down the screen it sits, in percent. */
 	public int meterHeight = 58;
+	/** Its size, in percent. */
+	public int meterScale = 70;
 	/** How long the tracker stays on after the player stops holding a mining tool. */
 	public int offDelaySeconds = 60;
 	/** Heart of the Mountain tier, 1-10. 0 = not set. */

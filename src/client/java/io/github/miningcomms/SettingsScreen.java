@@ -52,20 +52,26 @@ final class SettingsScreen extends Screen {
 	private final Tracker tracker;
 	private final Navigator navigator;
 	private final Hud hud;
+	private final FossilTracker fossils;
+	private final ProfitTracker profits;
 	private final List<Row> rows = new ArrayList<>();
 	private final List<Zone> zones = new ArrayList<>();
 	private int windowHeight;
-	private boolean windowOnRight = true;
-	private boolean dragging;
+	private double windowX;
+	private boolean placed;
+	/** The panel being dragged, or null. */
+	private Hud.Box dragging;
 	private double grabX;
 	private double grabY;
 	private boolean confirmReset;
 
-	SettingsScreen(Tracker tracker, Navigator navigator, Hud hud) {
+	SettingsScreen(Tracker tracker, Navigator navigator, Hud hud, FossilTracker fossils, ProfitTracker profits) {
 		super(Component.literal("Mining Commission Tracker"));
 		this.tracker = tracker;
 		this.navigator = navigator;
 		this.hud = hud;
+		this.fossils = fossils;
+		this.profits = profits;
 		buildRows();
 	}
 
@@ -75,6 +81,8 @@ final class SettingsScreen extends Screen {
 		toggle("Panel", () -> data.hudEnabled, v -> data.hudEnabled = v);
 		toggle("Tips", () -> data.showTips, v -> data.showTips = v);
 		toggle("Green overlay on finished", () -> data.highlightCompleted, v -> data.highlightCompleted = v);
+		toggle("Highlight corpses", () -> data.highlightCorpses, v -> data.highlightCorpses = v);
+		toggle("Announce shaft type", () -> data.announceShaft, v -> data.announceShaft = v);
 		toggle("Waypoints", () -> data.showWaypoints, v -> data.showWaypoints = v);
 		stepper("Waypoints for each", () -> String.valueOf(data.waypointsEach),
 				step -> data.waypointsEach = Math.clamp(data.waypointsEach + Integer.signum(step), 1, 20));
@@ -86,6 +94,8 @@ final class SettingsScreen extends Screen {
 		toggle("Trip meter on screen", () -> data.showMeter, v -> data.showMeter = v);
 		stepper("Trip meter height", () -> data.meterHeight + "%",
 				step -> data.meterHeight = Math.clamp(data.meterHeight + step * 2, 5, 90));
+		stepper("Trip meter size", () -> data.meterScale + "%",
+				step -> data.meterScale = Math.clamp(data.meterScale + step * 5, 30, 200));
 		heading("TRACKING");
 		toggle("Pause session", () -> tracker.paused, v -> tracker.paused = v);
 		stepper("Turn off after", () -> data.offDelaySeconds + "s",
@@ -100,16 +110,28 @@ final class SettingsScreen extends Screen {
 				step -> data.goalXp = Math.clamp(data.goalXp + step * 5000L, 0, 10_000_000));
 		stepper("Dwarven XP each", () -> xp(data.dwarvenXp), step -> data.dwarvenXp = stepXp(data.dwarvenXp, step));
 		stepper("Tunnels XP each", () -> xp(data.tunnelXp), step -> data.tunnelXp = stepXp(data.tunnelXp, step));
+		toggle("Fossil profit panel", () -> data.fossilProfit, v -> data.fossilProfit = v);
+		toggle("Profit trackers", () -> data.profitPanel, v -> data.profitPanel = v);
+		stepper("Profit panel size", () -> data.profitScale + "%",
+				step -> data.profitScale = Math.clamp(data.profitScale + step * 5, 40, 200));
+		toggle("Auction prices from SkyCofl", () -> data.auctionPrices, v -> data.auctionPrices = v);
+		toggle("Use order prices", () -> data.fossilOrders, v -> data.fossilOrders = v);
 		rows.add(new Row(6, (g, y, mx, my) -> { }));
-		buttons("Move panel to corner", () -> TEXT, () -> {
+		buttons("Reset panel places", () -> TEXT, () -> {
 			data.hudX = 4;
 			data.hudY = 4;
+			data.profitX = -1;
+			data.profitY = -1;
 		}, () -> "Clear route", () -> navigator.isActive() ? TEXT : MUTED, navigator::stop);
 		buttons(() -> confirmReset ? "Click to confirm" : "Reset session", () -> confirmReset ? DANGER : TEXT, () -> {
-			if (confirmReset) tracker.resetSession();
+			if (confirmReset) {
+				tracker.resetSession();
+				fossils.dig.reset();
+				profits.profits.reset();
+			}
 			confirmReset = !confirmReset;
 		}, () -> "Done", () -> ON, this::onClose);
-		note("Drag the panel to move it.");
+		note("Drag a panel to move it.");
 		note("Hold Shift for bigger steps.");
 
 		windowHeight = 24 + PADDING;
@@ -193,12 +215,27 @@ final class SettingsScreen extends Screen {
 
 	@Override
 	protected void init() {
-		chooseSide();
+		placed = false;
 	}
 
-	/** Keeps the window on the other side of the screen from the panel. */
+	/** Puts the window on the right, left or middle of the screen, wherever it covers the least of the panels. */
 	private void chooseSide() {
-		windowOnRight = tracker.data.hudX + hud.width() / 2 < width / 2;
+		placed = true;
+		double wide = WIDTH * scale();
+		double best = Double.MAX_VALUE;
+		for (double x : new double[] {width - MARGIN - wide, MARGIN, (width - wide) / 2}) {
+			double covered = 0;
+			if (tracker.data.hudEnabled) covered += overlap(x, wide, hud.main);
+			if (tracker.data.profitPanel) covered += overlap(x, wide, hud.profit);
+			if (covered < best) {
+				best = covered;
+				windowX = x;
+			}
+		}
+	}
+
+	private static double overlap(double x, double wide, Hud.Box box) {
+		return Math.max(0, Math.min(x + wide, box.x + box.width) - Math.max(x, box.x));
 	}
 
 	private float scale() {
@@ -206,7 +243,7 @@ final class SettingsScreen extends Screen {
 	}
 
 	private double windowX() {
-		return windowOnRight ? width - MARGIN - WIDTH * scale() : MARGIN;
+		return windowX;
 	}
 
 	private double windowY() {
@@ -224,8 +261,13 @@ final class SettingsScreen extends Screen {
 		Minecraft client = Minecraft.getInstance();
 		if (tracker.data.hudEnabled && client.player != null) {
 			hud.draw(graphics, client);
-			hud.outline(graphics, dragging ? ON : ACCENT);
+			hud.main.outline(graphics, dragging == hud.main ? ON : ACCENT);
 		}
+		if (tracker.data.profitPanel && client.player != null) {
+			hud.drawProfit(graphics, client, profits.latest());
+			hud.profit.outline(graphics, dragging == hud.profit ? ON : ACCENT);
+		}
+		if (!placed) chooseSide();
 
 		double localX = (mouseX - windowX()) / scale();
 		double localY = (mouseY - windowY()) / scale();
@@ -262,27 +304,37 @@ final class SettingsScreen extends Screen {
 		}
 		confirmReset = false;
 		boolean onWindow = localX >= 0 && localX < WIDTH && localY >= 0 && localY < windowHeight;
-		if (!onWindow && tracker.data.hudEnabled && hud.contains(event.x(), event.y())) {
-			dragging = true;
-			grabX = event.x() - hud.x();
-			grabY = event.y() - hud.y();
+		if (onWindow) return true;
+		if (tracker.data.profitPanel && hud.profit.contains(event.x(), event.y())) dragging = hud.profit;
+		else if (tracker.data.hudEnabled && hud.main.contains(event.x(), event.y())) dragging = hud.main;
+		if (dragging != null) {
+			grabX = event.x() - dragging.x;
+			grabY = event.y() - dragging.y;
 		}
 		return true;
 	}
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
-		if (!dragging) return super.mouseDragged(event, deltaX, deltaY);
-		tracker.data.hudX = (int) Math.clamp(event.x() - grabX, 0, Math.max(0, width - hud.width()));
-		tracker.data.hudY = (int) Math.clamp(event.y() - grabY, 0, Math.max(0, height - hud.height()));
+		if (dragging == null) return super.mouseDragged(event, deltaX, deltaY);
+		int x = (int) Math.clamp(event.x() - grabX, 0, Math.max(0, width - dragging.width));
+		int y = (int) Math.clamp(event.y() - grabY, 0, Math.max(0, height - dragging.height));
+		if (dragging == hud.main) {
+			tracker.data.hudX = x;
+			tracker.data.hudY = y;
+		} else {
+			tracker.data.profitX = x;
+			tracker.data.profitY = y;
+		}
 		return true;
 	}
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
-		if (!dragging) return super.mouseReleased(event);
-		dragging = false;
-		chooseSide();
+		if (dragging == null) return super.mouseReleased(event);
+		dragging = null;
+		// Choose again once the panel has been drawn in its new place.
+		placed = false;
 		return true;
 	}
 

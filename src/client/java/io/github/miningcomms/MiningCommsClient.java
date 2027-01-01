@@ -2,6 +2,7 @@ package io.github.miningcomms;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.miningcomms.core.Routes;
+import io.github.miningcomms.core.Shaft;
 import io.github.miningcomms.core.Tracker;
 import io.github.miningcomms.mixin.ContainerScreenAccessor;
 import io.github.miningcomms.mixin.TabOverlayAccessor;
@@ -22,12 +23,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.ScoreHolder;
+import net.minecraft.world.scores.Scoreboard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,25 +46,33 @@ public class MiningCommsClient implements ClientModInitializer {
 	private Navigator navigator;
 	private Hud hud;
 	private Waypoints waypoints;
+	private Corpses corpses;
+	private FossilTracker fossils;
+	private ProfitTracker profits;
 	private int ticks;
 
 	@Override
 	public void onInitializeClient() {
 		tracker = new Tracker(Config.load());
 		navigator = new Navigator();
-		hud = new Hud(tracker, navigator);
+		fossils = new FossilTracker(tracker);
+		profits = new ProfitTracker(tracker, fossils);
+		fossils.profits = loot -> profits.profits.alreadyCounted(loot, System.currentTimeMillis());
+		hud = new Hud(tracker, navigator, fossils, profits);
 		waypoints = new Waypoints(tracker, navigator);
+		corpses = new Corpses(tracker);
 
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath("miningcomms", "panel"), hud::render);
 		ClientCommandRegistrationCallback.EVENT.register(
 				(dispatcher, context) -> {
-					Commands.register(dispatcher, tracker, navigator);
+					Commands.register(dispatcher, tracker, navigator, fossils, profits);
 					NavCommand.register(dispatcher, navigator);
 				});
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(new RouteRenderer(navigator, tracker.data)::render);
 		LevelRenderEvents.COLLECT_SUBMITS.register(waypoints::render);
+		LevelRenderEvents.COLLECT_SUBMITS.register(corpses::render);
 
 		// Listen to both, so commissions still count if another mod hides the message.
 		ClientReceiveMessageEvents.GAME.register(this::onMessage);
@@ -86,25 +99,38 @@ public class MiningCommsClient implements ClientModInitializer {
 	private void onWorldChange() {
 		tracker.onWorldChange();
 		navigator.onWorldChange();
+		corpses.clear();
+		fossils.onWorldChange();
+		profits.onWorldChange();
 		save();
 	}
 
 	private void onTick(Minecraft client) {
 		boolean holdingTool = client.player != null && Tracker.isMiningTool(textOf(client.player.getMainHandItem()));
 		tracker.tick(System.currentTimeMillis(), holdingTool);
+		fossils.tick(client.player);
+		profits.tick(client.player, holdingTool);
 		if (client.player == null) return;
 		if (menuRequested) {
 			menuRequested = false;
-			client.gui.setScreen(new SettingsScreen(tracker, navigator, hud));
+			client.gui.setScreen(new SettingsScreen(tracker, navigator, hud, fossils, profits));
 		}
 		tracker.inTunnels = tracker.island.equals("Dwarven Mines") && Routes.isInTunnels(client.player.getY(), client.player.getZ());
 		if (++ticks % 20 == 0) {
 			readTabList(client);
 			navigator.setIsland(tracker.island);
+			if (tracker.shaft == null && tracker.inMineshaft()) {
+				tracker.shaft = Shaft.fromSidebar(sidebar(client));
+				if (tracker.shaft != null && tracker.data.announceShaft) hud.announce(tracker.shaft);
+			}
 		}
 		String message = navigator.tick(client);
 		if (message != null) client.player.sendSystemMessage(message(message));
-		if (ticks % 5 == 0) waypoints.update(client.player);
+		if (ticks % 5 == 0) {
+			waypoints.update(client.player);
+			String seen = corpses.scan(client);
+			if (seen != null) client.player.sendSystemMessage(message(seen));
+		}
 	}
 
 	private static void readTabList(Minecraft client) {
@@ -118,11 +144,31 @@ public class MiningCommsClient implements ClientModInitializer {
 		tracker.onTabList(lines);
 	}
 
+	private static List<String> sidebar(Minecraft client) {
+		List<String> lines = new ArrayList<>();
+		if (client.level == null) return lines;
+		Scoreboard scoreboard = client.level.getScoreboard();
+		for (ScoreHolder holder : scoreboard.getTrackedPlayers()) {
+			// Hypixel puts the text in the team around each line, not in the line itself.
+			PlayerTeam team = scoreboard.getPlayersTeam(holder.getScoreboardName());
+			if (team != null) lines.add(team.getPlayerPrefix().getString() + team.getPlayerSuffix().getString());
+		}
+		return lines;
+	}
+
 	private void onMessage(Component message, boolean overlay) {
 		if (overlay) return;
+		String looted = Tracker.lootedCorpse(message.getString());
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (looted != null && player != null) corpses.onLooted(looted, player);
+		String dug = fossils.onChat(message.getString());
+		if (dug != null && player != null) player.sendSystemMessage(message(dug));
+		String earned = profits.onChat(message);
+		if (earned != null && player != null) player.sendSystemMessage(message(earned));
 		String completed = tracker.onChat(message.getString(), System.currentTimeMillis());
 		if (completed != null) {
 			navigator.onCompleted(completed);
+			profits.profits.onCommission();
 			save();
 		}
 	}

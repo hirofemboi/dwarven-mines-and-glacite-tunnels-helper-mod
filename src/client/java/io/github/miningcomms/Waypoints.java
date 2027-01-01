@@ -105,24 +105,26 @@ final class Waypoints {
 		if (spots.isEmpty()) return;
 		Vec3 camera = context.levelState().cameraRenderState.pos;
 		for (Spot spot : spots) {
-			double x = spot.at().x() - camera.x;
-			double y = spot.at().y() + 1.5 - camera.y;
-			double z = spot.at().z() - camera.z;
-			double distance = Math.sqrt(x * x + y * y + z * z);
-			if (distance < HIDE_WITHIN) continue;
-			double pull = Math.min(1, FAR / distance);
-			float scale = (float) (TEXT_SCALE * Math.max(1, distance * pull / NEAR));
-
-			PoseStack poses = context.poseStack();
-			poses.pushPose();
-			// Set on the matrix itself, because the pose stack's own rotate call has a different name in 26.3.
-			poses.last().pose().translate((float) (x * pull), (float) (y * pull), (float) (z * pull))
-					.rotate(context.levelState().cameraRenderState.orientation)
-					.scale(scale, -scale, scale);
-			line(context, poses, spot.label(), -9, spot.color());
-			line(context, poses, Math.round(distance) + "m", 1, DISTANCE_COLOR);
-			poses.popPose();
+			label(context, spot.at().x() - camera.x, spot.at().y() + 1.5 - camera.y, spot.at().z() - camera.z, spot.label(), spot.color());
 		}
+	}
+
+	/** A name with the distance under it, at a place relative to the camera. */
+	static void label(LevelRenderContext context, double x, double y, double z, String text, int color) {
+		double distance = Math.sqrt(x * x + y * y + z * z);
+		if (distance < HIDE_WITHIN) return;
+		double pull = Math.min(1, FAR / distance);
+		float scale = (float) (TEXT_SCALE * Math.max(1, distance * pull / NEAR));
+
+		PoseStack poses = context.poseStack();
+		poses.pushPose();
+		// Set on the matrix itself, because the pose stack's own rotate call has a different name in 26.3.
+		poses.last().pose().translate((float) (x * pull), (float) (y * pull), (float) (z * pull))
+				.rotate(context.levelState().cameraRenderState.orientation)
+				.scale(scale, -scale, scale);
+		line(context, poses, text, -9, color);
+		line(context, poses, Math.round(distance) + "m", 1, DISTANCE_COLOR);
+		poses.popPose();
 	}
 
 	private static void line(LevelRenderContext context, PoseStack poses, String text, float y, int color) {

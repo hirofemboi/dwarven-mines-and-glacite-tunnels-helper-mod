@@ -32,6 +32,8 @@ public class Tracker {
 	public String island = "";
 	/** True in the Glacite Tunnels part of the Dwarven Mines server. */
 	public boolean inTunnels;
+	/** The kind of mineshaft the player is in, or null. */
+	public Shaft shaft;
 	/** Commission name to progress, 0.0 to 1.0. */
 	public final Map<String, Double> active = new LinkedHashMap<>();
 	public boolean powderWidgetSeen;
@@ -71,6 +73,7 @@ public class Tracker {
 	public void onWorldChange() {
 		island = "";
 		inTunnels = false;
+		shaft = null;
 		lastPowder.clear();
 		powderWidgetSeen = false;
 		commissionWidgetSeen = false;
@@ -78,8 +81,18 @@ public class Tracker {
 		inCorpseLoot = false;
 	}
 
+	public boolean inMineshaft() {
+		return island.equals("Mineshaft") || island.equals("Glacite Mineshafts");
+	}
+
+	/** @return the corpse type if this message is the player looting one, such as "Lapis", or null */
+	public static String lootedCorpse(String raw) {
+		Matcher corpse = CORPSE.matcher(strip(raw).strip().replaceAll("\\s+", " "));
+		return corpse.matches() ? titleCase(corpse.group(1)) : null;
+	}
+
 	public boolean inMines() {
-		return island.equals("Dwarven Mines") || island.equals("Mineshaft") || island.equals("Glacite Mineshafts");
+		return island.equals("Dwarven Mines") || inMineshaft();
 	}
 
 	/** Whether an item's description says it is a pickaxe, drill or gauntlet. */

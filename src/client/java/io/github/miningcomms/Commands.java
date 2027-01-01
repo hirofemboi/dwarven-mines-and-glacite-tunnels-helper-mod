@@ -17,7 +17,7 @@ final class Commands {
 	private Commands() {
 	}
 
-	static void register(CommandDispatcher<FabricClientCommandSource> dispatcher, Tracker tracker, Navigator navigator) {
+	static void register(CommandDispatcher<FabricClientCommandSource> dispatcher, Tracker tracker, Navigator navigator, FossilTracker fossils, ProfitTracker profits) {
 		Data data = tracker.data;
 		LiteralArgumentBuilder<FabricClientCommandSource> root = literal("comms");
 		root.executes(c -> reply(c, summary(tracker)));
@@ -28,6 +28,11 @@ final class Commands {
 		root.then(action("hud", c -> "HUD " + onOff(data.hudEnabled = !data.hudEnabled)));
 		root.then(action("hidetips", c -> "Tips " + onOff(data.showTips = !data.showTips)));
 		root.then(action("highlight", c -> "Completed commission highlight " + onOff(data.highlightCompleted = !data.highlightCompleted)));
+		root.then(action("corpses", c -> "Corpse highlight " + onOff(data.highlightCorpses = !data.highlightCorpses)));
+		root.then(action("shaft", c -> "Shaft announcement " + onOff(data.announceShaft = !data.announceShaft)));
+		root.then(action("fossil", c -> "Fossil profit panel " + onOff(data.fossilProfit = !data.fossilProfit)));
+		root.then(action("profit", c -> "Profit trackers " + onOff(data.profitPanel = !data.profitPanel)));
+		root.then(action("profits", c -> profits.summary()));
 		root.then(action("waypoints", c -> "Waypoints " + onOff(data.showWaypoints = !data.showWaypoints)));
 		root.then(action("tips", c -> String.join("\n", Advisor.tips(tracker, System.currentTimeMillis()))));
 		root.then(action("pause", c -> (tracker.paused = !tracker.paused) ? "Session paused" : "Session resumed"));
@@ -37,6 +42,8 @@ final class Commands {
 		}));
 		root.then(action("reset", c -> {
 			tracker.resetSession();
+			fossils.dig.reset();
+			profits.profits.reset();
 			return "Session reset. Lifetime totals are kept.";
 		}));
 		root.then(number("hotm", 1, 10, n -> {
