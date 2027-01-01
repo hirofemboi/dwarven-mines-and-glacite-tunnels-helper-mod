@@ -10,19 +10,16 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.Vec3;
 
-/** Draws the route as one smooth, solid-colored tube floating above the ground. */
+/** Draws the route as a flat strip crossed with an upright one, so it can be seen from every angle. */
 final class RouteRenderer {
 	private static final int COLOR = 0xFF55FF7F;
-	/** How dark the underside gets. The change is gradual, which is what makes it look round. */
-	private static final double SHADE = 0.4;
-	private static final int SIDES = 10;
-	private static final double RADIUS = 0.045;
-	/** Extra thickness per block away, so the far end does not thin out to nothing. */
-	private static final double GROWTH = 0.0032;
+	/** Route points per drawn piece. Higher is chunkier and lighter to draw; 4 is one piece per block. */
+	private static final int DETAIL = 4;
+	/** How much wider the line gets per block away, so the far end does not thin out to nothing. */
+	private static final double GROWTH = 0.05;
 	/** The line starts this far ahead and takes this long to swing from the player onto the route. */
 	private static final double START = 1;
 	private static final double JOIN = 7;
-	private static final double TAPER = 0.3;
 
 	private final Navigator navigator;
 	private final Data data;
@@ -36,7 +33,7 @@ final class RouteRenderer {
 		if (!navigator.isActive() || navigator.line().size() < 3) return;
 		Vec3 camera = context.levelState().cameraRenderState.pos;
 		// Everything is worked out here, relative to the camera, because drawing happens later.
-		Shape shape = shape(navigator.line(), data.lineHeight / 100.0, camera.x, camera.y, camera.z);
+		Shape shape = shape(navigator.line(), navigator.lineStart(), data.lineHeight / 100.0, data.lineWidth / 100.0, camera.x, camera.y, camera.z);
 		PoseStack poses = context.poseStack();
 		poses.pushPose();
 		context.submitNodeCollector().submitCustomGeometry(poses, RenderTypes.debugFilledBox(),
@@ -44,11 +41,11 @@ final class RouteRenderer {
 		poses.popPose();
 	}
 
-	/** The centre of the tube at each point, two directions pointing out of it, and its thickness. */
-	record Shape(double[] x, double[] y, double[] z, double[][] side, double[][] up, double[] radius) {
+	/** The centre of the line at each point, its sideways and upward directions, and half its width. */
+	record Shape(double[] x, double[] y, double[] z, double[][] side, double[][] up, double[] radius, int offset) {
 	}
 
-	static Shape shape(List<Point> line, double height, double camX, double camY, double camZ) {
+	static Shape shape(List<Point> line, int lineStart, double height, double width, double camX, double camY, double camZ) {
 		int skip = Math.min(line.size() - 3, (int) (START / Routes.STEP));
 		int n = line.size() - skip;
 		double[] x = new double[n];
@@ -68,8 +65,7 @@ final class RouteRenderer {
 			y[i] = p.y() + height - camY;
 			z[i] = p.z() + pullZ * limit * join - camZ;
 			double distance = Math.sqrt(x[i] * x[i] + y[i] * y[i] + z[i] * z[i]);
-			double taper = ease(i * Routes.STEP / TAPER) * ease((n - 1 - i) * Routes.STEP / TAPER);
-			radius[i] = (RADIUS + distance * GROWTH) * taper;
+			radius[i] = width / 2 * (1 + distance * GROWTH);
 		}
 
 		double[][] side = new double[n][];
@@ -90,10 +86,10 @@ final class RouteRenderer {
 				up[i] = new double[] {0, 1, 0};
 				continue;
 			}
-			// Square to both the line and the sideways direction, so the tube stays round on slopes.
+			// Square to both the line and the sideways direction, so the strips keep their width on slopes.
 			up[i] = new double[] {-last[2] * dy / length, (last[2] * dx - last[0] * dz) / length, last[0] * dy / length};
 		}
-		return new Shape(x, y, z, side, up, radius);
+		return new Shape(x, y, z, side, up, radius, (lineStart + skip) % DETAIL);
 	}
 
 	/** Goes from 0 to 1 with a soft start and finish. */
@@ -103,38 +99,31 @@ final class RouteRenderer {
 	}
 
 	private static void draw(PoseStack.Pose pose, VertexConsumer buffer, Shape s) {
-		for (int i = 0; i + 1 < s.x.length; i++) {
-			for (int k = 0; k < SIDES; k++) {
-				// Both directions, so it shows from wherever the player is.
-				corner(pose, buffer, s, i, k);
-				corner(pose, buffer, s, i, k + 1);
-				corner(pose, buffer, s, i + 1, k + 1);
-				corner(pose, buffer, s, i + 1, k);
-				corner(pose, buffer, s, i + 1, k);
-				corner(pose, buffer, s, i + 1, k + 1);
-				corner(pose, buffer, s, i, k + 1);
-				corner(pose, buffer, s, i, k);
-			}
+		int last = s.x.length - 1;
+		int next;
+		for (int i = 0; i < last; i = next) {
+			// Pieces join at fixed places on the route, so bends stay still while the player moves.
+			next = Math.min(last, i + DETAIL - (i + s.offset) % DETAIL);
+			strip(pose, buffer, s, s.side, i, next);
+			strip(pose, buffer, s, s.up, i, next);
 		}
 	}
 
-	private static void corner(PoseStack.Pose pose, VertexConsumer buffer, Shape s, int i, int k) {
-		double angle = 2 * Math.PI * k / SIDES;
-		double across = Math.cos(angle);
-		double above = Math.sin(angle);
-		double nx = s.side[i][0] * across + s.up[i][0] * above;
-		double ny = s.side[i][1] * across + s.up[i][1] * above;
-		double nz = s.side[i][2] * across + s.up[i][2] * above;
-		double r = s.radius[i];
-		buffer.addVertex(pose, (float) (s.x[i] + nx * r), (float) (s.y[i] + ny * r), (float) (s.z[i] + nz * r))
-				.setColor(shade(ny));
+	/** One piece of a strip, drawn on both faces. */
+	private static void strip(PoseStack.Pose pose, VertexConsumer buffer, Shape s, double[][] out, int i, int next) {
+		corner(pose, buffer, s, out, i, -1);
+		corner(pose, buffer, s, out, i, 1);
+		corner(pose, buffer, s, out, next, 1);
+		corner(pose, buffer, s, out, next, -1);
+		corner(pose, buffer, s, out, next, -1);
+		corner(pose, buffer, s, out, next, 1);
+		corner(pose, buffer, s, out, i, 1);
+		corner(pose, buffer, s, out, i, -1);
 	}
 
-	/** @param facingUp from -1 for the underside to 1 for the top */
-	private static int shade(double facingUp) {
-		double light = SHADE + (1 - SHADE) * Math.pow(0.5 + 0.5 * facingUp, 1.3);
-		int out = 0xFF;
-		for (int shift = 16; shift >= 0; shift -= 8) out = out << 8 | (int) Math.round((COLOR >> shift & 0xFF) * light);
-		return out;
+	private static void corner(PoseStack.Pose pose, VertexConsumer buffer, Shape s, double[][] out, int i, int direction) {
+		double r = s.radius[i] * direction;
+		buffer.addVertex(pose, (float) (s.x[i] + out[i][0] * r), (float) (s.y[i] + out[i][1] * r),
+				(float) (s.z[i] + out[i][2] * r)).setColor(COLOR);
 	}
 }

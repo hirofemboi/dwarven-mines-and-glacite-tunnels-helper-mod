@@ -78,6 +78,8 @@ final class SettingsScreen extends Screen {
 		stepper("Panel size", () -> data.hudScale + "%", step -> data.hudScale = Math.clamp(data.hudScale + step * 5, 50, 200));
 		stepper("Route line height", () -> String.format(Locale.US, "%.1f", data.lineHeight / 100.0),
 				step -> data.lineHeight = Math.clamp(data.lineHeight + step * 10, 10, 200));
+		stepper("Route line width", () -> String.valueOf(data.lineWidth),
+				step -> data.lineWidth = Math.clamp(data.lineWidth + Integer.signum(step), 1, 30));
 		heading("TRACKING");
 		toggle("Pause session", () -> tracker.paused, v -> tracker.paused = v);
 		stepper("Turn off after", () -> data.offDelaySeconds + "s",

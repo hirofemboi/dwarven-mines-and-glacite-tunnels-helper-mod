@@ -13,6 +13,8 @@ public class Data {
 	public int hudScale = 100;
 	/** Height of the route line above the ground, in hundredths of a block. */
 	public int lineHeight = 50;
+	/** Width of the route line up close, in hundredths of a block. */
+	public int lineWidth = 4;
 	/** How long the tracker stays on after the player stops holding a mining tool. */
 	public int offDelaySeconds = 60;
 	/** Heart of the Mountain tier, 1-10. 0 = not set. */

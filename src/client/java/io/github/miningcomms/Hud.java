@@ -58,7 +58,9 @@ final class Hud {
 		Minecraft client = Minecraft.getInstance();
 		// The menu draws the panel itself so it can be dragged.
 		if (client.gui.screen() instanceof SettingsScreen) return;
-		if (client.player == null || !tracker.data.hudEnabled || !tracker.isOn()) return;
+		if (client.player == null || !tracker.data.hudEnabled) return;
+		// Stay visible for a whole trip, even one longer than the turn-off delay.
+		if (!tracker.isOn() && !(navigator.isActive() && tracker.inMines())) return;
 		draw(graphics, client);
 	}
 
@@ -191,12 +193,15 @@ final class Hud {
 		}));
 
 		if (navigator.isActive()) {
-			String direction = navigator.direction(player);
+			double progress = navigator.progress();
+			String status = navigator.direction(player) + "  " + (int) (progress * 100) + "%";
 			String label = navigator.label();
 			rows.add(divider());
-			rows.add(new Row(ROW, (g, f, x, y) -> {
-				g.text(f, fit(f, "Route: " + label, INNER - f.width(direction) - 6), x, y, GREEN);
-				right(g, f, direction, x + INNER, y, TEXT);
+			rows.add(new Row(15, (g, f, x, y) -> {
+				g.text(f, fit(f, label, INNER - f.width(status) - 6), x, y, GREEN);
+				right(g, f, status, x + INNER, y, TEXT);
+				g.fill(x, y + 10, x + INNER, y + 12, TRACK);
+				g.fill(x, y + 10, x + (int) Math.round(INNER * progress), y + 12, GREEN);
 			}));
 		}
 

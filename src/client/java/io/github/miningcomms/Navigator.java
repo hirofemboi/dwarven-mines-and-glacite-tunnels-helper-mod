@@ -42,8 +42,11 @@ final class Navigator {
 	private Routes.Route route;
 	/** The part still ahead of the player. */
 	private Routes.Route rest;
+	/** Length of the whole trip, kept through reroutes so the percentage does not start over. */
+	private double tripLength;
 	private double[] floors = new double[0];
 	private List<Point> line = List.of();
+	private int lineStart;
 	private int ticks;
 	private int lastReroute;
 	private int offRouteTicks;
@@ -80,6 +83,7 @@ final class Navigator {
 		commission = name;
 		destination = to;
 		setRoute(found);
+		tripLength = route.length();
 		String message = "Route to " + to.label() + ": " + Math.round(found.length()) + " blocks.";
 		if (player.getZ() < 160 && found.points().getLast().z() > 200) message += " /warp base may be faster if you have it unlocked.";
 		return message;
@@ -101,6 +105,11 @@ final class Navigator {
 	/** Points along the ground to draw the line through, nearest first. */
 	List<Point> line() {
 		return line;
+	}
+
+	/** How many points along the whole route the line starts. */
+	int lineStart() {
+		return lineStart;
 	}
 
 	Point target() {
@@ -147,7 +156,10 @@ final class Navigator {
 				lastReroute = ticks;
 			}
 		}
+		// Ending up further away than the start makes the trip longer, rather than going below 0%.
+		tripLength = Math.max(tripLength, rest.length());
 		line = layOnGround(client.level, player, progress.index());
+		lineStart = progress.index();
 		return null;
 	}
 
@@ -204,6 +216,11 @@ final class Navigator {
 			if (hit.getLocation().y < top - 0.01) return hit.getLocation().y;
 		}
 		return p.y();
+	}
+
+	/** How much of the trip is done, from 0 to 1. */
+	double progress() {
+		return tripLength <= 0 ? 0 : Math.clamp(1 - rest.length() / tripLength, 0.0, 1.0);
 	}
 
 	String label() {
